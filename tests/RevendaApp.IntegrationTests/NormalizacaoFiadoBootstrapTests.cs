@@ -156,7 +156,9 @@ public class NormalizacaoFiadoBootstrapTests(DatabaseFixture fixture) : IClassFi
             },
             CancellationToken.None);
 
-        Assert.Equal([empresaA, empresaB], empresasPedidas.Order());
+        // Os DOIS lados ordenados: a empresa criada tem GUID aleatório, então a ordem do literal
+        // não é a ordem de comparação (antes disso o teste passava ou falhava conforme o GUID).
+        Assert.Equal(new[] { empresaA, empresaB }.Order(), empresasPedidas.Order());
         // Cada empresa tem um cliente: o total não pode ser multiplicado por passadas.
         Assert.Equal(2, resultado.ClientesAnalisados);
     }
