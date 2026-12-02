@@ -176,4 +176,25 @@ public class MovimentacaoComDespesaTests
 
         Assert.Empty(db.Despesas);
     }
+
+    [Fact]
+    public async Task Despesa_criada_pelo_atalho_de_estoque_grava_auditoria_da_empresa()
+    {
+        using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
+        var tenant = new FakeTenantContext(TenantTeste.EmpresaId);
+        var produto = await PrepararProdutoAsync(db);
+
+        await new RegistrarMovimentacaoEstoqueCommandHandler(db, tenant)
+            .Handle(new RegistrarMovimentacaoEstoqueCommand(
+                produto.Id, TipoMovimentacaoEstoque.Entrada, 10, "Compra", ValorDespesa: 600m), default);
+
+        // A despesa nasce dentro do handler de estoque: sem este registro ela seria o único
+        // caminho de criação de despesa invisível na auditoria da empresa.
+        var registro = Assert.Single(db.RegistrosAuditoria);
+        Assert.Equal(RegistroAuditoria.Acoes.DespesaRegistrada, registro.Acao);
+        Assert.Equal(TenantTeste.EmpresaId, registro.EmpresaId);
+        Assert.Equal(RegistroAuditoria.Origens.App, registro.Origem);
+        Assert.Contains("Botijão", registro.Detalhes);
+        Assert.Contains("600", registro.Detalhes);
+    }
 }

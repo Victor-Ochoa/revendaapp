@@ -9,6 +9,7 @@ using RevendaApp.Infrastructure;
 using RevendaApp.Infrastructure.Tenancy;
 using RevendaApp.Web.Common;
 using RevendaApp.Web.Common.Authorization;
+using RevendaApp.Web.Common.Despesas;
 
 namespace RevendaApp.Web.Features.Estoque.Movimentar;
 
@@ -19,7 +20,7 @@ public sealed class RegistrarMovimentacaoEstoqueCommandHandler(AppDbContext db, 
     public async ValueTask<bool> Handle(RegistrarMovimentacaoEstoqueCommand command, CancellationToken cancellationToken)
     {
         // Exige empresa selecionada (o produto é localizado pelo filtro global do tenant).
-        _ = tenant.EmpresaIdRequerida("movimentar estoque");
+        var empresaId = tenant.EmpresaIdRequerida("movimentar estoque");
 
         // Operação restrita a administradores (ver explicação em CadastrarProdutoCommandHandler).
         if (usuarioAutenticado is not null)
@@ -37,7 +38,7 @@ public sealed class RegistrarMovimentacaoEstoqueCommandHandler(AppDbContext db, 
         // scoped ao circuito, o diálogo continua aberto depois do erro e a entidade rastreada
         // levaria a mutação adiante no próximo save (entrada gravada duas vezes com uma única
         // movimentação). Falhar aqui deixa o produto intocado.
-        Despesa? despesaDaCompra = null;
+        (Despesa Despesa, TipoDespesa Tipo)? despesaDaCompra = null;
         if (command.ValorDespesa is { } valorDespesa)
         {
             despesaDaCompra = await CriarDespesaDaCompraAsync(command, produto, valorDespesa, cancellationToken);
@@ -95,9 +96,26 @@ public sealed class RegistrarMovimentacaoEstoqueCommandHandler(AppDbContext db, 
         // Atalho "lançar despesa": a despesa de compra (validada acima, antes de qualquer mutação)
         // nasce no MESMO SaveChanges da movimentação. Ou as duas linhas entram, ou nenhuma — nunca
         // estoque sem despesa nem o inverso.
-        if (despesaDaCompra is not null)
+        if (despesaDaCompra is { } par)
         {
-            db.Despesas.Add(despesaDaCompra);
+            var (despesa, tipoDaDespesa) = par;
+            db.Despesas.Add(despesa);
+
+            // A despesa criada pelo atalho é dado da empresa: audita no MESMO SaveChanges, com
+            // EmpresaId explícito (a tabela de auditoria é global, sem interceptor).
+            var (usuarioDaDespesa, usuarioIdDaDespesa) =
+                await UsuarioAtual.ObterAsync(authStateProvider, db, cancellationToken);
+
+            db.RegistrosAuditoria.Add(new RegistroAuditoria(
+                empresaId,
+                usuarioIdDaDespesa,
+                usuarioDaDespesa,
+                RegistroAuditoria.Acoes.DespesaRegistrada,
+                $"{DescritorDespesa.Resumo(despesa)} | tipo {tipoDaDespesa.Nome}"
+                    + (despesa.DataPagamento is { } pagamento
+                        ? $" | paga em {DescritorDespesa.Data(pagamento)}"
+                        : $" | vence {DescritorDespesa.Data(despesa.DataVencimento)}"),
+                RegistroAuditoria.Origens.App));
         }
 
         var movimentacao = new MovimentacaoEstoque(command.ProdutoId, command.Tipo, command.Quantidade, command.Motivo, origem: origem);
@@ -153,7 +171,7 @@ public sealed class RegistrarMovimentacaoEstoqueCommandHandler(AppDbContext db, 
     /// Cria a despesa de compra de estoque a partir da entrada. Valida que é entrada, que há um tipo
     /// de despesa de vínculo Produto ativo e, quando em aberto, que o vencimento foi informado.
     /// </summary>
-    private async Task<Despesa> CriarDespesaDaCompraAsync(
+    private async Task<(Despesa Despesa, TipoDespesa Tipo)> CriarDespesaDaCompraAsync(
         RegistrarMovimentacaoEstoqueCommand command, Produto produto, decimal valor,
         CancellationToken cancellationToken)
     {
@@ -185,7 +203,7 @@ public sealed class RegistrarMovimentacaoEstoqueCommandHandler(AppDbContext db, 
 
         var (usuario, usuarioId) = await UsuarioAtual.ObterAsync(authStateProvider, db, cancellationToken);
 
-        return new Despesa(
+        var despesa = new Despesa(
             $"Compra de {command.Quantidade} {produto.Nome}",
             tipo.Id,
             valor,
@@ -195,5 +213,7 @@ public sealed class RegistrarMovimentacaoEstoqueCommandHandler(AppDbContext db, 
             quemLancouUsuarioId: usuarioId,
             quemLancouNome: usuario,
             observacao: command.Motivo);
+
+        return (despesa, tipo);
     }
 }

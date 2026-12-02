@@ -183,4 +183,50 @@ public class DespesasFeatureTests(DatabaseFixture fixture) : IClassFixture<Datab
             Assert.Equal(StatusDespesa.EmAberto, despesa.Status);
         }
     }
+
+    [Fact]
+    public async Task Fluxo_de_despesa_grava_auditoria_com_empresa_explicita_no_postgres()
+    {
+        var tenant = TenantIntegracao.Contexto();
+        var hoje = DateOnly.FromDateTime(RevendaApp.Web.Common.BrasilTimeZone.ParaBrasilia(DateTime.UtcNow));
+        Guid despesaId;
+
+        await using (var db = fixture.CreateDbContext())
+        {
+            var tipoId = await new CriarTipoDespesaCommandHandler(db, tenant)
+                .Handle(new CriarTipoDespesaCommand("Conta de luz", VinculoDespesa.Nenhum), CancellationToken.None);
+
+            despesaId = await new RegistrarDespesaCommandHandler(db, tenant)
+                .Handle(new RegistrarDespesaCommand("Luz do mês", tipoId, 130m, hoje), CancellationToken.None);
+        }
+
+        await using (var db = fixture.CreateDbContext())
+        {
+            await new PagarDespesaCommandHandler(db, tenant)
+                .Handle(new PagarDespesaCommand(despesaId, hoje), CancellationToken.None);
+        }
+
+        // A tabela é global: quem lê para a empresa PRECISA filtrar por EmpresaId explicitamente.
+        // O registro gravado pelo handler tem de ter a empresa carimbada, senão some da leitura
+        // filtrada (e só apareceria na visão da central, como se fosse ação da central).
+        await using (var db = fixture.CreateDbContext())
+        {
+            var registros = await db.RegistrosAuditoria
+                .Where(r => r.EmpresaId == TenantIntegracao.EmpresaId)
+                .OrderBy(r => r.DataHora)
+                .ToListAsync();
+
+            Assert.Equal(
+                [
+                    RegistroAuditoria.Acoes.TipoDespesaCriado,
+                    RegistroAuditoria.Acoes.DespesaRegistrada,
+                    RegistroAuditoria.Acoes.DespesaPaga,
+                ],
+                registros.Select(r => r.Acao).ToList());
+
+            Assert.All(registros, r => Assert.Equal(RegistroAuditoria.Origens.App, r.Origem));
+            Assert.Contains("Luz do mês", registros[1].Detalhes);
+            Assert.Contains("130", registros[1].Detalhes);
+        }
+    }
 }

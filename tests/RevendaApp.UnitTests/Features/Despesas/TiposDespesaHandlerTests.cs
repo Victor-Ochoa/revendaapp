@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+
 using RevendaApp.Domain.Entities;
 using RevendaApp.Domain.Enums;
 using RevendaApp.UnitTests.TestHelpers;
@@ -81,5 +83,20 @@ public class TiposDespesaHandlerTests
         Assert.Contains(TiposDespesaPadrao.Todos, t => t.Vinculo == VinculoDespesa.Funcionario);
         Assert.Contains(TiposDespesaPadrao.Todos, t => t.Vinculo == VinculoDespesa.Produto);
         Assert.Contains(TiposDespesaPadrao.Todos, t => t.Vinculo == VinculoDespesa.Nenhum);
+    }
+
+    [Fact]
+    public async Task Cadastro_de_tipo_de_despesa_grava_auditoria_da_empresa()
+    {
+        using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
+        var tenant = new FakeTenantContext(TenantTeste.EmpresaId);
+
+        await new CriarTipoDespesaCommandHandler(db, tenant)
+            .Handle(new CriarTipoDespesaCommand("Frete", VinculoDespesa.Nenhum), default);
+
+        var registro = Assert.Single(await db.RegistrosAuditoria.ToListAsync());
+        Assert.Equal(RegistroAuditoria.Acoes.TipoDespesaCriado, registro.Acao);
+        Assert.Equal(TenantTeste.EmpresaId, registro.EmpresaId);
+        Assert.Contains("Frete", registro.Detalhes);
     }
 }

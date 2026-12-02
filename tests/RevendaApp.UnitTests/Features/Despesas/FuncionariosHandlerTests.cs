@@ -1,3 +1,6 @@
+using Microsoft.EntityFrameworkCore;
+
+using RevendaApp.Domain.Entities;
 using RevendaApp.Infrastructure.Identity;
 using RevendaApp.UnitTests.TestHelpers;
 using RevendaApp.Web.Features.Despesas.Funcionarios;
@@ -71,5 +74,22 @@ public class FuncionariosHandlerTests
 
         Assert.False(resultado.IsValid);
         Assert.Contains(resultado.Errors, e => e.PropertyName == nameof(CriarFuncionarioCommand.Foto));
+    }
+
+    [Fact]
+    public async Task Cadastro_e_desativacao_de_funcionario_gravam_auditoria_da_empresa()
+    {
+        using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
+        var tenant = new FakeTenantContext(TenantTeste.EmpresaId);
+
+        var id = await new CriarFuncionarioCommandHandler(db, tenant)
+            .Handle(new CriarFuncionarioCommand("Fernanda", "Atendente"), default);
+        await new AlternarFuncionarioCommandHandler(db, tenant).Handle(new AlternarFuncionarioCommand(id), default);
+
+        var registros = await db.RegistrosAuditoria.ToListAsync();
+
+        Assert.Contains(registros, r => r.Acao == RegistroAuditoria.Acoes.FuncionarioCriado && r.Detalhes.Contains("Fernanda"));
+        Assert.Contains(registros, r => r.Acao == RegistroAuditoria.Acoes.FuncionarioInativado);
+        Assert.All(registros, r => Assert.Equal(TenantTeste.EmpresaId, r.EmpresaId));
     }
 }

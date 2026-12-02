@@ -70,6 +70,64 @@ public class RegistroAuditoria
 
         /// <summary>Normalização única da quitação de fiado legado, executada no bootstrap.</summary>
         public const string FiadoLegadoNormalizado = "FiadoLegadoNormalizado";
+
+        // ---- Despesas e cadastros de apoio (veículo, funcionário, tipo) ----
+        // São mutações financeiras/de cadastro de uma empresa: gravadas com EmpresaId explícito e
+        // Origem = App. A ação diz o que aconteceu; o Detalhes diz sobre o quê e com que valores.
+
+        /// <summary>Uma despesa foi lançada (paga no ato ou em aberto).</summary>
+        public const string DespesaRegistrada = "DespesaRegistrada";
+
+        /// <summary>Uma despesa foi editada (detalhes com antes → depois).</summary>
+        public const string DespesaEditada = "DespesaEditada";
+
+        /// <summary>Uma despesa foi marcada como paga.</summary>
+        public const string DespesaPaga = "DespesaPaga";
+
+        /// <summary>O pagamento de uma despesa foi desfeito (voltou a ficar em aberto).</summary>
+        public const string DespesaReaberta = "DespesaReaberta";
+
+        /// <summary>Uma despesa foi excluída (logicamente).</summary>
+        public const string DespesaExcluida = "DespesaExcluida";
+
+        /// <summary>Um veículo foi cadastrado.</summary>
+        public const string VeiculoCriado = "VeiculoCriado";
+
+        /// <summary>Um veículo foi editado.</summary>
+        public const string VeiculoEditado = "VeiculoEditado";
+
+        /// <summary>Um veículo foi inativado.</summary>
+        public const string VeiculoInativado = "VeiculoInativado";
+
+        /// <summary>Um veículo foi reativado.</summary>
+        public const string VeiculoReativado = "VeiculoReativado";
+
+        /// <summary>Um funcionário foi cadastrado.</summary>
+        public const string FuncionarioCriado = "FuncionarioCriado";
+
+        /// <summary>Um funcionário foi editado.</summary>
+        public const string FuncionarioEditado = "FuncionarioEditado";
+
+        /// <summary>Um funcionário foi inativado.</summary>
+        public const string FuncionarioInativado = "FuncionarioInativado";
+
+        /// <summary>Um funcionário foi reativado.</summary>
+        public const string FuncionarioReativado = "FuncionarioReativado";
+
+        /// <summary>Um tipo de despesa foi cadastrado.</summary>
+        public const string TipoDespesaCriado = "TipoDespesaCriado";
+
+        /// <summary>Um tipo de despesa foi editado.</summary>
+        public const string TipoDespesaEditado = "TipoDespesaEditado";
+
+        /// <summary>Um tipo de despesa foi inativado.</summary>
+        public const string TipoDespesaInativado = "TipoDespesaInativado";
+
+        /// <summary>Um tipo de despesa foi reativado.</summary>
+        public const string TipoDespesaReativado = "TipoDespesaReativado";
+
+        /// <summary>Um tipo de despesa foi excluído.</summary>
+        public const string TipoDespesaExcluido = "TipoDespesaExcluido";
     }
 
     /// <summary>Origem do registro: de onde a ação partiu.</summary>

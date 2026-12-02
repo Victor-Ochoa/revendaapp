@@ -19,7 +19,7 @@ public sealed class RegistrarDespesaCommandHandler(AppDbContext db, ITenantConte
 {
     public async ValueTask<Guid> Handle(RegistrarDespesaCommand command, CancellationToken cancellationToken)
     {
-        _ = tenant.EmpresaIdRequerida("lançar despesa");
+        var empresaId = tenant.EmpresaIdRequerida("lançar despesa");
 
         if (usuarioAutenticado is not null)
         {
@@ -46,6 +46,20 @@ public sealed class RegistrarDespesaCommandHandler(AppDbContext db, ITenantConte
             command.Observacao);
 
         db.Despesas.Add(despesa);
+
+        // Auditoria no MESMO SaveChanges: ou grava a despesa e o registro, ou nenhum dos dois.
+        // EmpresaId explícito porque RegistroAuditoria é global (sem interceptor).
+        db.RegistrosAuditoria.Add(new RegistroAuditoria(
+            empresaId,
+            usuarioId,
+            usuario,
+            RegistroAuditoria.Acoes.DespesaRegistrada,
+            $"{DescritorDespesa.Resumo(despesa)} | tipo {tipo.Nome}"
+                + (despesa.DataPagamento is { } pagamento
+                    ? $" | paga em {DescritorDespesa.Data(pagamento)}"
+                    : $" | vence {DescritorDespesa.Data(despesa.DataVencimento)}"),
+            RegistroAuditoria.Origens.App));
+
         await db.SaveChangesAsync(cancellationToken);
 
         if (notifier is not null)

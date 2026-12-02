@@ -1,3 +1,6 @@
+using Microsoft.EntityFrameworkCore;
+
+using RevendaApp.Domain.Entities;
 using RevendaApp.UnitTests.TestHelpers;
 using RevendaApp.Web.Features.Despesas.Veiculos;
 
@@ -55,5 +58,27 @@ public class VeiculosHandlerTests
 
         Assert.Empty(apenasAtivos);
         Assert.Single(todos);
+    }
+
+    [Fact]
+    public async Task Cadastro_e_ativacao_de_veiculo_gravam_auditoria_da_empresa()
+    {
+        using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
+        var tenant = new FakeTenantContext(TenantTeste.EmpresaId);
+
+        var id = await new CriarVeiculoCommandHandler(db, tenant)
+            .Handle(new CriarVeiculoCommand("ABC1D23", "Fiorino", 3), default);
+        await new AlternarVeiculoCommandHandler(db, tenant).Handle(new AlternarVeiculoCommand(id), default);
+
+        var registros = await db.RegistrosAuditoria.ToListAsync();
+
+        Assert.Contains(registros, r => r.Acao == RegistroAuditoria.Acoes.VeiculoCriado);
+        Assert.Contains(registros, r => r.Acao == RegistroAuditoria.Acoes.VeiculoInativado);
+        Assert.All(registros, r =>
+        {
+            Assert.Equal(TenantTeste.EmpresaId, r.EmpresaId);
+            Assert.Equal(RegistroAuditoria.Origens.App, r.Origem);
+        });
+        Assert.Contains(registros, r => r.Acao == RegistroAuditoria.Acoes.VeiculoCriado && r.Detalhes.Contains("ABC1D23"));
     }
 }

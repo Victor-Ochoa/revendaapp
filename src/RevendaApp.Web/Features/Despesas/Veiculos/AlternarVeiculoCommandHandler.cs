@@ -1,18 +1,24 @@
 using Mediator;
 
+using Microsoft.AspNetCore.Components.Authorization;
+
+using RevendaApp.Domain.Entities;
 using RevendaApp.Infrastructure;
 using RevendaApp.Infrastructure.Tenancy;
+using RevendaApp.Web.Common;
 using RevendaApp.Web.Common.Authorization;
+using RevendaApp.Web.Common.Despesas;
 
 namespace RevendaApp.Web.Features.Despesas.Veiculos;
 
 public sealed class AlternarVeiculoCommandHandler(AppDbContext db, ITenantContext tenant,
-    IUsuarioAutenticado? usuarioAutenticado = null)
+    IUsuarioAutenticado? usuarioAutenticado = null,
+    AuthenticationStateProvider? authStateProvider = null)
     : ICommandHandler<AlternarVeiculoCommand, bool>
 {
     public async ValueTask<bool> Handle(AlternarVeiculoCommand command, CancellationToken cancellationToken)
     {
-        _ = tenant.EmpresaIdRequerida("alterar veículo");
+        var empresaId = tenant.EmpresaIdRequerida("alterar veículo");
 
         if (usuarioAutenticado is not null)
         {
@@ -25,14 +31,26 @@ public sealed class AlternarVeiculoCommandHandler(AppDbContext db, ITenantContex
             return false;
         }
 
+        string acao;
         if (veiculo.Ativo)
         {
             veiculo.Desativar();
+            acao = RegistroAuditoria.Acoes.VeiculoInativado;
         }
         else
         {
             veiculo.Ativar();
+            acao = RegistroAuditoria.Acoes.VeiculoReativado;
         }
+
+        var (usuario, usuarioId) = await UsuarioAtual.ObterAsync(authStateProvider, db, cancellationToken);
+        db.RegistrosAuditoria.Add(new RegistroAuditoria(
+            empresaId,
+            usuarioId,
+            usuario,
+            acao,
+            DescritorCadastro.Veiculo(veiculo),
+            RegistroAuditoria.Origens.App));
 
         await db.SaveChangesAsync(cancellationToken);
 

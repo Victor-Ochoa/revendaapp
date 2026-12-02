@@ -1,21 +1,25 @@
 using Mediator;
 
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.EntityFrameworkCore;
 
 using RevendaApp.Domain.Entities;
 using RevendaApp.Infrastructure;
 using RevendaApp.Infrastructure.Tenancy;
+using RevendaApp.Web.Common;
 using RevendaApp.Web.Common.Authorization;
+using RevendaApp.Web.Common.Despesas;
 
 namespace RevendaApp.Web.Features.Despesas.Veiculos;
 
 public sealed class CriarVeiculoCommandHandler(AppDbContext db, ITenantContext tenant,
-    IUsuarioAutenticado? usuarioAutenticado = null)
+    IUsuarioAutenticado? usuarioAutenticado = null,
+    AuthenticationStateProvider? authStateProvider = null)
     : ICommandHandler<CriarVeiculoCommand, Guid>
 {
     public async ValueTask<Guid> Handle(CriarVeiculoCommand command, CancellationToken cancellationToken)
     {
-        _ = tenant.EmpresaIdRequerida("cadastrar veículo");
+        var empresaId = tenant.EmpresaIdRequerida("cadastrar veículo");
 
         if (usuarioAutenticado is not null)
         {
@@ -32,6 +36,16 @@ public sealed class CriarVeiculoCommandHandler(AppDbContext db, ITenantContext t
             command.Marca, command.Ano, command.Observacao);
 
         db.Veiculos.Add(veiculo);
+
+        var (usuario, usuarioId) = await UsuarioAtual.ObterAsync(authStateProvider, db, cancellationToken);
+        db.RegistrosAuditoria.Add(new RegistroAuditoria(
+            empresaId,
+            usuarioId,
+            usuario,
+            RegistroAuditoria.Acoes.VeiculoCriado,
+            DescritorCadastro.Veiculo(veiculo),
+            RegistroAuditoria.Origens.App));
+
         await db.SaveChangesAsync(cancellationToken);
 
         return veiculo.Id;

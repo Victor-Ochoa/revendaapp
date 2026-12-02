@@ -163,6 +163,11 @@ Leia esta seção inteira antes de mexer em qualquer handler, entidade ou consul
   consulta sem filtro (`Features/Central/Auditoria`). As ações da central gravam
   `Origem = RegistroAuditoria.Origens.Central` e as da empresa `Origens.App`. As ações auditadas
   estão em `RegistroAuditoria.Acoes`.
+  O **módulo de despesas audita tudo** que muda dinheiro ou cadastro: `DespesaRegistrada` (inclui a
+  despesa criada pelo atalho da movimentação de estoque), `DespesaEditada` (detalhes com
+  "antes → depois"; sem alteração real não grava), `DespesaPaga`, `DespesaReaberta`, `DespesaExcluida`
+  e as ações de veículo/funcionário/tipo. Os textos vêm de `Common/Despesas/DescritorDespesa` e
+  `DescritorCadastro`; a foto do funcionário nunca entra no detalhe (só "com foto").
 - **Testes de integração e tenant.** `DatabaseFixture.CreateDbContext()` é **tenant-bound**: devolve
   um contexto filtrado pela empresa padrão dos testes (`TenantIntegracao.EmpresaId`) com o
   interceptor apontando para ela. `CreateDbContextCentral()` é modo central e serve **só** para
