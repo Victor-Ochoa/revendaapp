@@ -11,6 +11,7 @@
 
 @inject ISender Sender
 @inject VendasAtualizadasNotifier VendasNotifier
+@inject DespesasAtualizadasNotifier DespesasNotifier
 @inject IDialogService DialogService
 @inject NavigationManager NavigationManager
 @inject IdentidadeEmpresaService Identidade
@@ -68,7 +69,7 @@ else
             <MudPaper Class="pa-4">
                 <MudTooltip Placement="Placement.Top">
                     <ChildContent>
-                        <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Lucro no período</MudText>
+                        <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Lucro de vendas</MudText>
                     </ChildContent>
                     <TooltipContent>
                         <MudText>
@@ -112,6 +113,72 @@ else
                     </TooltipContent>
                 </MudTooltip>
                 <MudText Typo="Typo.h5">@_dashboard.TotalDevedor.ToString("C")</MudText>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <MudGrid Class="mb-4">
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4">
+                <MudTooltip Placement="Placement.Top">
+                    <ChildContent>
+                        <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Lucro líquido</MudText>
+                    </ChildContent>
+                    <TooltipContent>
+                        <MudText>
+                            Lucro de vendas do período <b>menos</b> as despesas pagas no período. Despesas em
+                            aberto (a vencer ou atrasadas) não são descontadas até serem pagas.
+                        </MudText>
+                    </TooltipContent>
+                </MudTooltip>
+                <MudText Typo="Typo.h5" Color="@(_dashboard.LucroLiquido < 0 ? Color.Error : Color.Default)">
+                    @_dashboard.LucroLiquido.ToString("C")
+                </MudText>
+                <MudText Typo="Typo.caption">
+                    Vendas @_dashboard.LucroTotal.ToString("C") − despesas @_dashboard.DespesasPagasNoPeriodo.ToString("C")
+                </MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4">
+                <MudTooltip Placement="Placement.Top">
+                    <ChildContent>
+                        <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Despesas atrasadas</MudText>
+                    </ChildContent>
+                    <TooltipContent>
+                        <MudText>
+                            Despesas não pagas cujo vencimento já passou. Independe do período selecionado —
+                            é a dívida vencida em aberto.
+                        </MudText>
+                    </TooltipContent>
+                </MudTooltip>
+                <MudText Typo="Typo.h5" Color="@(_dashboard.DespesasAtrasadasQuantidade > 0 ? Color.Error : Color.Default)">
+                    @_dashboard.DespesasAtrasadasTotal.ToString("C")
+                </MudText>
+                <MudText Typo="Typo.caption">@_dashboard.DespesasAtrasadasQuantidade conta(s)</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4">
+                <MudTooltip Placement="Placement.Top">
+                    <ChildContent>
+                        <MudText Typo="Typo.subtitle2" Color="Color.Secondary">A vencer (7 dias)</MudText>
+                    </ChildContent>
+                    <TooltipContent>
+                        <MudText>
+                            Despesas não pagas com vencimento nos próximos 7 dias.
+                        </MudText>
+                    </TooltipContent>
+                </MudTooltip>
+                <MudText Typo="Typo.h5">@_dashboard.DespesasAVencerTotal.ToString("C")</MudText>
+                <MudText Typo="Typo.caption">@_dashboard.DespesasAVencerQuantidade conta(s)</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Despesas em aberto</MudText>
+                <MudText Typo="Typo.h5">@_dashboard.DespesasEmAbertoTotal.ToString("C")</MudText>
+                <MudText Typo="Typo.caption">Total ainda a pagar</MudText>
             </MudPaper>
         </MudItem>
     </MudGrid>
@@ -488,6 +555,7 @@ else
     private List<ChartSeries<double>> _serieVendas = [];
     private string[] _rotulosPeriodo = [];
     private IDisposable? _subscription;
+    private IDisposable? _subscriptionDespesas;
 
     // Gráficos com ação
     private List<ChartSeries<double>> _serieFormas = [];
@@ -532,6 +600,7 @@ else
     protected override async Task OnInitializedAsync()
     {
         _subscription = VendasNotifier.Subscribe(RecarregarAsync);
+        _subscriptionDespesas = DespesasNotifier.Subscribe(RecarregarAsync);
         await RecarregarAsync();
     }
 
@@ -691,5 +760,9 @@ else
 
     private static string ObterFormaPagamento(FormaPagamento forma) => forma.Rotulo();
 
-    public void Dispose() => _subscription?.Dispose();
+    public void Dispose()
+    {
+        _subscription?.Dispose();
+        _subscriptionDespesas?.Dispose();
+    }
 }
