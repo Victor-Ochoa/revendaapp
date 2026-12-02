@@ -77,6 +77,31 @@ public class FuncionariosHandlerTests
     }
 
     [Fact]
+    public async Task Edicao_que_muda_so_descricao_e_foto_do_funcionario_grava_auditoria()
+    {
+        using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
+        var tenant = new FakeTenantContext(TenantTeste.EmpresaId);
+        var foto = "data:image/png;base64," + new string('A', 32);
+
+        var id = await new CriarFuncionarioCommandHandler(db, tenant)
+            .Handle(new CriarFuncionarioCommand("Fernanda", "Atendente", "turno da manhã"), default);
+
+        // Nome e cargo iguais: só descrição e foto mudam.
+        await new EditarFuncionarioCommandHandler(db, tenant)
+            .Handle(new EditarFuncionarioCommand(id, "Fernanda", "Atendente", "turno da tarde", foto), default);
+
+        var registro = Assert.Single(
+            await db.RegistrosAuditoria.Where(r => r.Acao == RegistroAuditoria.Acoes.FuncionarioEditado).ToListAsync());
+
+        Assert.Contains("turno da manhã", registro.Detalhes);
+        Assert.Contains("turno da tarde", registro.Detalhes);
+        Assert.Contains("sem foto", registro.Detalhes);
+        Assert.Contains("com foto", registro.Detalhes);
+        // O base64 da foto nunca pode entrar no detalhe (coluna de 2000 chars).
+        Assert.DoesNotContain(new string('A', 32), registro.Detalhes);
+    }
+
+    [Fact]
     public async Task Cadastro_e_desativacao_de_funcionario_gravam_auditoria_da_empresa()
     {
         using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);

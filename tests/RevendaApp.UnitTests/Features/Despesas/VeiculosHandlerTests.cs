@@ -61,6 +61,45 @@ public class VeiculosHandlerTests
     }
 
     [Fact]
+    public async Task Edicao_que_muda_so_ano_e_observacao_do_veiculo_grava_auditoria()
+    {
+        using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
+        var tenant = new FakeTenantContext(TenantTeste.EmpresaId);
+
+        var id = await new CriarVeiculoCommandHandler(db, tenant)
+            .Handle(new CriarVeiculoCommand("ABC1D23", "Fiorino", 3, "Fiat", 2020, "sem obs"), default);
+
+        // Placa, modelo, marca e mês do IPVA iguais: só ano e observação mudam. Se o retrato da
+        // auditoria não incluísse esses campos, a edição não deixaria rastro.
+        await new EditarVeiculoCommandHandler(db, tenant)
+            .Handle(new EditarVeiculoCommand(id, "ABC1D23", "Fiorino", 3, "Fiat", 2024, "revisado"), default);
+
+        var registro = Assert.Single(
+            await db.RegistrosAuditoria.Where(r => r.Acao == RegistroAuditoria.Acoes.VeiculoEditado).ToListAsync());
+
+        Assert.Contains("2020", registro.Detalhes);
+        Assert.Contains("2024", registro.Detalhes);
+        Assert.Contains("revisado", registro.Detalhes);
+    }
+
+    [Fact]
+    public async Task Edicao_que_nao_muda_nada_nao_grava_auditoria()
+    {
+        using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
+        var tenant = new FakeTenantContext(TenantTeste.EmpresaId);
+
+        var id = await new CriarVeiculoCommandHandler(db, tenant)
+            .Handle(new CriarVeiculoCommand("ABC1D23", "Fiorino", 3, "Fiat", 2020), default);
+
+        await new EditarVeiculoCommandHandler(db, tenant)
+            .Handle(new EditarVeiculoCommand(id, "ABC1D23", "Fiorino", 3, "Fiat", 2020), default);
+
+        Assert.DoesNotContain(
+            await db.RegistrosAuditoria.ToListAsync(),
+            r => r.Acao == RegistroAuditoria.Acoes.VeiculoEditado);
+    }
+
+    [Fact]
     public async Task Cadastro_e_ativacao_de_veiculo_gravam_auditoria_da_empresa()
     {
         using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
