@@ -1,5 +1,6 @@
 @using FluentValidation
 @using Mediator
+@using RevendaApp.Web.Common
 
 @inject ISender Sender
 
@@ -25,9 +26,12 @@
     [Parameter]
     public Guid DespesaId { get; set; }
 
-    private DateTime? _dataPagamento = DateTime.Today;
+    private DateTime? _dataPagamento = HojeBrasilia();
     private string? _errorMessage;
     private bool _salvando;
+
+    /// <summary>Dia civil de Brasília — o "hoje" do negócio, não o do servidor (UTC).</summary>
+    private static DateTime HojeBrasilia() => BrasilTimeZone.ParaBrasilia(DateTime.UtcNow);
 
     private async Task ConfirmarAsync()
     {
@@ -36,7 +40,7 @@
         try
         {
             await Sender.Send(new PagarDespesaCommand(
-                DespesaId, DateOnly.FromDateTime(_dataPagamento ?? DateTime.Today)));
+                DespesaId, DateOnly.FromDateTime(_dataPagamento ?? HojeBrasilia())));
             MudDialog.Close(DialogResult.Ok(true));
         }
         catch (ValidationException ex)

@@ -33,6 +33,16 @@ public sealed class RegistrarMovimentacaoEstoqueCommandHandler(AppDbContext db, 
             return false;
         }
 
+        // Toda validação da despesa do atalho roda ANTES de mexer no produto: o AppDbContext é
+        // scoped ao circuito, o diálogo continua aberto depois do erro e a entidade rastreada
+        // levaria a mutação adiante no próximo save (entrada gravada duas vezes com uma única
+        // movimentação). Falhar aqui deixa o produto intocado.
+        Despesa? despesaDaCompra = null;
+        if (command.ValorDespesa is { } valorDespesa)
+        {
+            despesaDaCompra = await CriarDespesaDaCompraAsync(command, produto, valorDespesa, cancellationToken);
+        }
+
         // Produto com controle de vasilhame: a entrada (compra) exige entrega de vazios ao fornecedor.
         // A guarda real (disponíveis suficientes) é feita no switch; aqui apenas documenta a intenção.
         // Fluxo atual: comprar cheios consome o mesmo número de vazios do depósito.
@@ -82,12 +92,11 @@ public sealed class RegistrarMovimentacaoEstoqueCommandHandler(AppDbContext db, 
                     ? OrigemMovimentacaoEstoque.Compra
                     : OrigemMovimentacaoEstoque.Manual;
 
-        // Atalho "lançar despesa": a despesa de compra nasce no MESMO SaveChanges da movimentação
-        // (abaixo). Ou as duas linhas entram, ou nenhuma — nunca estoque sem despesa nem o inverso.
-        Despesa? despesaDaCompra = null;
-        if (command.ValorDespesa is { } valorDespesa)
+        // Atalho "lançar despesa": a despesa de compra (validada acima, antes de qualquer mutação)
+        // nasce no MESMO SaveChanges da movimentação. Ou as duas linhas entram, ou nenhuma — nunca
+        // estoque sem despesa nem o inverso.
+        if (despesaDaCompra is not null)
         {
-            despesaDaCompra = await CriarDespesaDaCompraAsync(command, produto, valorDespesa, cancellationToken);
             db.Despesas.Add(despesaDaCompra);
         }
 

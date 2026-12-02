@@ -1,6 +1,7 @@
 @using FluentValidation
 @using Mediator
 @using RevendaApp.Domain.Enums
+@using RevendaApp.Web.Common
 @using RevendaApp.Web.Features.Despesas.Funcionarios
 @using RevendaApp.Web.Features.Despesas.Listar
 @using RevendaApp.Web.Features.Despesas.TiposDespesa
@@ -105,14 +106,20 @@
     private string? _errorMessage;
     private bool _salvando;
 
+    /// <summary>
+    /// "Hoje" é o dia civil de Brasília, não o do servidor: em container UTC, depois das 21h daqui
+    /// o <c>DateTime.Today</c> já é amanhã — e a despesa seria lançada/paga com a data errada.
+    /// </summary>
+    private static DateTime HojeBrasilia() => BrasilTimeZone.ParaBrasilia(DateTime.UtcNow);
+
     protected override async Task OnInitializedAsync()
     {
         _tipos = await Sender.Send(new ListarTiposDespesaQuery());
         _veiculos = await Sender.Send(new ListarVeiculosQuery());
         _funcionarios = await Sender.Send(new ListarFuncionariosQuery());
         _produtos = await Sender.Send(new ListarProdutosQuery(IncluirInativos: false));
-        _vencimento = DateTime.Today;
-        _dataPagamento = DateTime.Today;
+        _vencimento = HojeBrasilia();
+        _dataPagamento = HojeBrasilia();
 
         if (Despesa is { } despesa)
         {
@@ -147,7 +154,7 @@
         _errorMessage = null;
         try
         {
-            var dataVencimento = DateOnly.FromDateTime(_vencimento ?? DateTime.Today);
+            var dataVencimento = DateOnly.FromDateTime(_vencimento ?? HojeBrasilia());
 
             if (Despesa is { } despesa)
             {
@@ -157,7 +164,7 @@
             }
             else
             {
-                var dataPagamento = _paga ? DateOnly.FromDateTime(_dataPagamento ?? DateTime.Today) : (DateOnly?)null;
+                var dataPagamento = _paga ? DateOnly.FromDateTime(_dataPagamento ?? HojeBrasilia()) : (DateOnly?)null;
                 await Sender.Send(new RegistrarDespesaCommand(
                     _descricao ?? string.Empty, _tipoId, _valor ?? 0m, dataVencimento, dataPagamento,
                     _veiculoId, _funcionarioId, _produtoId, _observacao));

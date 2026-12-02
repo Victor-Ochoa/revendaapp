@@ -76,9 +76,16 @@ public sealed class ObterRelatorioDespesasQueryHandler(AppDbContext db, ITenantC
 
         // Só a despesa efetivamente paga dentro do período reduz o lucro: a em aberto ainda não
         // saiu do caixa, e a paga fora do período pertence ao período do pagamento.
-        var despesasPagasNoPeriodo = despesas
-            .Where(d => d.DataPagamento >= query.De && d.DataPagamento <= query.Ate)
-            .Sum(d => d.Valor);
+        // A soma é INDEPENDENTE dos filtros categoriais: o lucro líquido é do negócio inteiro, e o
+        // filtro por tipo/veículo/funcionário só escolhe o que aparece nas tabelas. Somar sobre a
+        // lista filtrada mostraria "lucro líquido" ignorando as despesas que o filtro escondeu.
+        var despesasPagasNoPeriodo = await db.Despesas
+            .AsNoTracking()
+            .Where(d => d.ExcluidaEm == null
+                && d.DataPagamento != null
+                && d.DataPagamento >= query.De
+                && d.DataPagamento <= query.Ate)
+            .SumAsync(d => d.Valor, cancellationToken);
 
         return new RelatorioDespesasResult(
             totalGeral,

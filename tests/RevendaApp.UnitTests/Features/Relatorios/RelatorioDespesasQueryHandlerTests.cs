@@ -134,4 +134,41 @@ public class RelatorioDespesasQueryHandlerTests
         Assert.Equal(0m, resultado.TotalGeral);
         Assert.Equal(resultado.LucroVendasReconhecido, resultado.LucroLiquido);
     }
+
+    /// <summary>
+    /// O filtro por tipo/veículo/funcionário serve para inspecionar uma fatia das despesas — mas o
+    /// lucro líquido é do negócio inteiro. Se ele fosse calculado só sobre a fatia filtrada, filtrar
+    /// por "Combustível" mostraria um lucro líquido que ignora aluguel, salários e IPVA: um número
+    /// falso, lido como verdade.
+    /// </summary>
+    [Fact]
+    public async Task Lucro_liquido_nao_e_afetado_pelo_filtro_de_tipo()
+    {
+        using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
+        var tenant = new FakeTenantContext(TenantTeste.EmpresaId);
+
+        var combustivel = new TipoDespesa("Combustível", VinculoDespesa.Nenhum);
+        var aluguel = new TipoDespesa("Aluguel", VinculoDespesa.Nenhum);
+        db.TiposDespesa.AddRange(combustivel, aluguel);
+        await db.SaveChangesAsync();
+
+        db.Despesas.Add(new Despesa("Gasolina", combustivel.Id, 200m, new DateOnly(2026, 12, 5),
+            dataPagamento: new DateOnly(2026, 12, 6)));
+        db.Despesas.Add(new Despesa("Aluguel", aluguel.Id, 1000m, new DateOnly(2026, 12, 5),
+            dataPagamento: new DateOnly(2026, 12, 6)));
+        await db.SaveChangesAsync();
+
+        var handler = new ObterRelatorioDespesasQueryHandler(db, tenant);
+        var periodo = new ObterRelatorioDespesasQuery(new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31));
+
+        var todas = await handler.Handle(periodo, default);
+        var soCombustivel = await handler.Handle(periodo with { TipoDespesaId = combustivel.Id }, default);
+
+        // O total listado muda com o filtro...
+        Assert.Equal(1200m, todas.TotalGeral);
+        Assert.Equal(200m, soCombustivel.TotalGeral);
+        // ...mas o líquido é o mesmo: todas as despesas pagas do período continuam contando.
+        Assert.Equal(todas.LucroLiquido, soCombustivel.LucroLiquido);
+        Assert.Equal(todas.LucroVendasReconhecido - 1200m, soCombustivel.LucroLiquido);
+    }
 }

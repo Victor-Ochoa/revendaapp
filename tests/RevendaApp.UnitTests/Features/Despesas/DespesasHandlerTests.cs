@@ -29,6 +29,33 @@ public class DespesasHandlerTests
     }
 
     [Fact]
+    public async Task Resumo_conta_em_aberto_e_atrasadas_fora_do_periodo_do_filtro()
+    {
+        var (tipoId, db, tenant) = await PrepararAsync("despesa-resumo-periodo");
+        var hoje = DespesaFiltroHelper.Hoje();
+        var mesPassado = new DateOnly(hoje.Year, hoje.Month, 1).AddDays(-40);
+
+        // Atrasada vencida há mais de um mês: não pode sumir do "Atrasadas" só porque o filtro da
+        // tela está no mês corrente (a Home mostra esse valor como total, e as duas telas precisam
+        // concordar).
+        db.Despesas.Add(new Despesa("Atrasada antiga", tipoId, 300m, mesPassado));
+        // Paga no período do filtro: conta no "Pagas".
+        db.Despesas.Add(new Despesa("Paga do mês", tipoId, 100m, hoje, dataPagamento: hoje));
+        await db.SaveChangesAsync();
+
+        var filtroDoMes = new FiltroDespesas(
+            De: new DateOnly(hoje.Year, hoje.Month, 1),
+            Ate: new DateOnly(hoje.Year, hoje.Month, 1).AddMonths(1).AddDays(-1));
+
+        var resumo = await new ObterResumoDespesasQueryHandler(db, tenant)
+            .Handle(new ObterResumoDespesasQuery(filtroDoMes), default);
+
+        Assert.Equal(300m, resumo.Atrasadas);
+        Assert.Equal(0m, resumo.EmAberto);
+        Assert.Equal(100m, resumo.Pagas);
+    }
+
+    [Fact]
     public async Task Nao_grava_despesa_vinculada_a_veiculo_de_outra_empresa()
     {
         const string banco = "despesa-vinculo-cruzado";

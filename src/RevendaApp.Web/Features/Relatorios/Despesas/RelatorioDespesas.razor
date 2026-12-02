@@ -9,6 +9,7 @@
 @using RevendaApp.Web.Features.Despesas.Veiculos
 @using RevendaApp.Web.Features.Estoque.Listar
 @using RevendaApp.Web.Features.Relatorios.Despesas
+@using RevendaApp.Web.Features.Usuarios.Listar
 @inject ISender Sender
 
 <PageTitle>Despesas</PageTitle>
@@ -35,6 +36,18 @@
             @foreach (var f in _funcionarios)
             {
                 <MudSelectItem T="Guid?" Value="@((Guid?)f.Id)">@f.Nome</MudSelectItem>
+            }
+        </MudSelect>
+        <MudSelect T="Guid?" @bind-Value="_produtoId" Label="Produto" Variant="Variant.Outlined" Dense="true" Clearable="true" Style="max-width: 200px;">
+            @foreach (var p in _produtos)
+            {
+                <MudSelectItem T="Guid?" Value="@((Guid?)p.Id)">@p.Nome</MudSelectItem>
+            }
+        </MudSelect>
+        <MudSelect T="Guid?" @bind-Value="_quemLancouId" Label="Quem lançou" Variant="Variant.Outlined" Dense="true" Clearable="true" Style="max-width: 200px;">
+            @foreach (var u in _usuarios)
+            {
+                <MudSelectItem T="Guid?" Value="@((Guid?)u.Id)">@(u.Nome ?? u.Email)</MudSelectItem>
             }
         </MudSelect>
         <MudSelect T="StatusDespesa?" @bind-Value="_status" Label="Status" Variant="Variant.Outlined" Dense="true" Clearable="true" Style="max-width: 170px;">
@@ -125,6 +138,30 @@ else
                 }
             </MudPaper>
         </MudItem>
+        <MudItem xs="12">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.h6" Class="mb-2">Por status</MudText>
+                @if (_resultado.PorStatus.Count == 0)
+                {
+                    <MudText>Nenhuma despesa no período.</MudText>
+                }
+                else
+                {
+                    <MudTable Items="_resultado.PorStatus" Dense="true" Hover="true">
+                        <HeaderContent>
+                            <MudTh>Status</MudTh>
+                            <MudTh Style="text-align:right">Qtd</MudTh>
+                            <MudTh Style="text-align:right">Total</MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd DataLabel="Status">@RotuloStatus(context.Status)</MudTd>
+                            <MudTd DataLabel="Qtd" Style="text-align:right">@context.Quantidade</MudTd>
+                            <MudTd DataLabel="Total" Style="text-align:right">@context.Total.ToString("C")</MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                }
+            </MudPaper>
+        </MudItem>
     </MudGrid>
 
     <MudPaper Class="pa-4 mt-4">
@@ -153,34 +190,49 @@ else
 }
 
 @code {
-    private DateTime? _de = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
-    private DateTime? _ate = DateTime.Today;
+    // "Hoje" é o dia civil de Brasília — não o do servidor (que em container UTC já é amanhã
+    // depois das 21h daqui).
+    private static DateTime HojeBrasilia() => BrasilTimeZone.ParaBrasilia(DateTime.UtcNow);
+
+    private DateTime? _de;
+    private DateTime? _ate;
     private Guid? _tipoId;
     private Guid? _veiculoId;
     private Guid? _funcionarioId;
+    private Guid? _produtoId;
+    private Guid? _quemLancouId;
     private StatusDespesa? _status;
 
     private IReadOnlyList<TipoDespesaListItem> _tipos = [];
     private IReadOnlyList<VeiculoListItem> _veiculos = [];
     private IReadOnlyList<FuncionarioListItem> _funcionarios = [];
+    private IReadOnlyList<ProdutoListItem> _produtos = [];
+    private IReadOnlyList<UsuarioListItem> _usuarios = [];
 
     private RelatorioDespesasResult? _resultado;
 
     protected override async Task OnInitializedAsync()
     {
+        var hoje = HojeBrasilia();
+        _de = new DateTime(hoje.Year, hoje.Month, 1);
+        _ate = hoje;
+
         _tipos = await Sender.Send(new ListarTiposDespesaQuery());
         _veiculos = await Sender.Send(new ListarVeiculosQuery());
         _funcionarios = await Sender.Send(new ListarFuncionariosQuery());
+        _produtos = await Sender.Send(new ListarProdutosQuery());
+        _usuarios = await Sender.Send(new ListarUsuariosQuery());
         await CarregarAsync();
     }
 
     private async Task CarregarAsync()
     {
-        var de = DateOnly.FromDateTime(_de ?? DateTime.Today);
-        var ate = DateOnly.FromDateTime(_ate ?? DateTime.Today);
+        var hoje = HojeBrasilia();
+        var de = DateOnly.FromDateTime(_de ?? hoje);
+        var ate = DateOnly.FromDateTime(_ate ?? hoje);
 
         _resultado = await Sender.Send(new ObterRelatorioDespesasQuery(
-            de, ate, _tipoId, _veiculoId, _funcionarioId, null, null, _status));
+            de, ate, _tipoId, _veiculoId, _funcionarioId, _produtoId, _quemLancouId, _status));
     }
 
     private static string RotuloStatus(StatusDespesa status) => status switch

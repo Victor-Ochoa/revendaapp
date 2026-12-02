@@ -32,5 +32,12 @@ public sealed class RegistrarMovimentacaoEstoqueCommandValidator : AbstractValid
             .Equal(TipoMovimentacaoEstoque.Entrada)
             .When(x => x.ValorDespesa.HasValue)
             .WithMessage("Só é possível lançar despesa em entrada de estoque.");
+
+        // Despesa em aberto sem vencimento é recusada no validador (mensagem de campo, antes do
+        // handler). O handler repete a checagem porque é ele que garante o produto intocado.
+        RuleFor(x => x.DataVencimentoDespesa)
+            .NotNull()
+            .When(x => x.ValorDespesa.HasValue && !x.DespesaPagaNoAto)
+            .WithMessage("Informe o vencimento da despesa ou marque \"já está paga\".");
     }
 }
