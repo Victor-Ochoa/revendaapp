@@ -25,6 +25,21 @@
         <MudNumericField T="int" @bind-Value="_quantidade" Label="@(_tipo == TipoMovimentacaoEstoque.Ajuste ? "Novo total em estoque" : "Quantidade")" Variant="Variant.Outlined" Class="mb-4" Min="1"
                          HelperText="@HelperQuantidade" />
         <MudTextField T="string" @bind-Value="_motivo" Label="Motivo (opcional)" Variant="Variant.Outlined" Class="mb-4" HelperText="Ex.: compra do fornecedor, produto avariado" />
+
+        @if (_tipo == TipoMovimentacaoEstoque.Entrada)
+        {
+            <MudDivider Class="my-4" />
+            <MudCheckBox T="bool" @bind-Value="_lancarDespesa" Label="Lançar despesa desta compra" Color="Color.Primary" />
+
+            @if (_lancarDespesa)
+            {
+                <MudNumericField T="decimal?" @bind-Value="_valorDespesa" Label="Valor da despesa (R$)" Variant="Variant.Outlined" Class="mb-4"
+                                 Min="0.01m" Format="F2" Culture="@System.Globalization.CultureInfo.GetCultureInfo("pt-BR")" />
+                <MudDatePicker @bind-Date="_vencimentoDespesa" Label="Vencimento" Variant="Variant.Outlined" Class="mb-4"
+                               HelperText="Obrigatório quando a despesa não é paga no ato" />
+                <MudCheckBox T="bool" @bind-Value="_despesaPagaNoAto" Label="Já está paga (à vista)" Color="Color.Primary" />
+            }
+        }
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="Cancelar">Cancelar</MudButton>
@@ -53,16 +68,28 @@
     private string? _errorMessage;
     private bool _salvando;
 
+    // Atalho "lançar despesa" (só faz sentido em entrada).
+    private bool _lancarDespesa;
+    private decimal? _valorDespesa;
+    private DateTime? _vencimentoDespesa;
+    private bool _despesaPagaNoAto = true;
+
     private async Task ConfirmarAsync()
     {
         _salvando = true;
         _errorMessage = null;
         try
         {
+            var valorDespesa = _lancarDespesa ? _valorDespesa : null;
+            var vencimento = _lancarDespesa && _vencimentoDespesa is { } d ? DateOnly.FromDateTime(d) : (DateOnly?)null;
+
             // A entrada (compra) de produto com controle de vasilhame consome vazios do depósito
             // (entregues ao fornecedor) — o handler valida e lança se não houver vazios suficientes.
             await Sender.Send(new RegistrarMovimentacaoEstoqueCommand(
-                ProdutoId, _tipo, _quantidade, _motivo));
+                ProdutoId, _tipo, _quantidade, _motivo,
+                ValorDespesa: valorDespesa,
+                DataVencimentoDespesa: vencimento,
+                DespesaPagaNoAto: _despesaPagaNoAto));
             MudDialog.Close(DialogResult.Ok(true));
         }
         catch (ValidationException ex)

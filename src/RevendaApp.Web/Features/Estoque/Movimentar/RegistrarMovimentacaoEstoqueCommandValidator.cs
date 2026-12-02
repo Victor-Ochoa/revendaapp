@@ -22,5 +22,15 @@ public sealed class RegistrarMovimentacaoEstoqueCommandValidator : AbstractValid
 
         RuleFor(x => x.Motivo)
             .MaximumLength(300);
+
+        RuleFor(x => x.ValorDespesa)
+            .GreaterThan(0)
+            .When(x => x.ValorDespesa.HasValue)
+            .WithMessage("O valor da despesa deve ser maior que zero.");
+
+        RuleFor(x => x.Tipo)
+            .Equal(TipoMovimentacaoEstoque.Entrada)
+            .When(x => x.ValorDespesa.HasValue)
+            .WithMessage("Só é possível lançar despesa em entrada de estoque.");
     }
 }

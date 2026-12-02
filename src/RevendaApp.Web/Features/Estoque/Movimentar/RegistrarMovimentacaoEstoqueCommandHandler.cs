@@ -1,6 +1,7 @@
 using Mediator;
 
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.EntityFrameworkCore;
 
 using RevendaApp.Domain.Entities;
 using RevendaApp.Domain.Enums;
@@ -81,6 +82,15 @@ public sealed class RegistrarMovimentacaoEstoqueCommandHandler(AppDbContext db, 
                     ? OrigemMovimentacaoEstoque.Compra
                     : OrigemMovimentacaoEstoque.Manual;
 
+        // Atalho "lançar despesa": a despesa de compra nasce no MESMO SaveChanges da movimentação
+        // (abaixo). Ou as duas linhas entram, ou nenhuma — nunca estoque sem despesa nem o inverso.
+        Despesa? despesaDaCompra = null;
+        if (command.ValorDespesa is { } valorDespesa)
+        {
+            despesaDaCompra = await CriarDespesaDaCompraAsync(command, produto, valorDespesa, cancellationToken);
+            db.Despesas.Add(despesaDaCompra);
+        }
+
         var movimentacao = new MovimentacaoEstoque(command.ProdutoId, command.Tipo, command.Quantidade, command.Motivo, origem: origem);
         db.MovimentacoesEstoque.Add(movimentacao);
 
@@ -128,5 +138,53 @@ public sealed class RegistrarMovimentacaoEstoqueCommandHandler(AppDbContext db, 
         await db.SaveChangesAsync(cancellationToken);
 
         return true;
+    }
+
+    /// <summary>
+    /// Cria a despesa de compra de estoque a partir da entrada. Valida que é entrada, que há um tipo
+    /// de despesa de vínculo Produto ativo e, quando em aberto, que o vencimento foi informado.
+    /// </summary>
+    private async Task<Despesa> CriarDespesaDaCompraAsync(
+        RegistrarMovimentacaoEstoqueCommand command, Produto produto, decimal valor,
+        CancellationToken cancellationToken)
+    {
+        if (command.Tipo != TipoMovimentacaoEstoque.Entrada)
+        {
+            throw new InvalidOperationException("Só é possível lançar despesa em entrada de estoque.");
+        }
+
+        if (valor <= 0m)
+        {
+            throw new InvalidOperationException("O valor da despesa deve ser maior que zero.");
+        }
+
+        var tipo = await db.TiposDespesa
+            .FirstOrDefaultAsync(t => t.Vinculo == VinculoDespesa.Produto && t.Ativo, cancellationToken);
+
+        if (tipo is null)
+        {
+            throw new InvalidOperationException(
+                "Crie um tipo de despesa de compra de estoque (vínculo Produto) antes de lançar a despesa.");
+        }
+
+        var hoje = DateOnly.FromDateTime(BrasilTimeZone.ParaBrasilia(DateTime.UtcNow));
+
+        if (!command.DespesaPagaNoAto && command.DataVencimentoDespesa is null)
+        {
+            throw new InvalidOperationException("Informe o vencimento da despesa.");
+        }
+
+        var (usuario, usuarioId) = await UsuarioAtual.ObterAsync(authStateProvider, db, cancellationToken);
+
+        return new Despesa(
+            $"Compra de {command.Quantidade} {produto.Nome}",
+            tipo.Id,
+            valor,
+            command.DataVencimentoDespesa ?? hoje,
+            command.DespesaPagaNoAto ? hoje : null,
+            produtoId: produto.Id,
+            quemLancouUsuarioId: usuarioId,
+            quemLancouNome: usuario,
+            observacao: command.Motivo);
     }
 }
