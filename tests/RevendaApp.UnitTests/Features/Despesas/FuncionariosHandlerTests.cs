@@ -1,0 +1,75 @@
+using RevendaApp.Infrastructure.Identity;
+using RevendaApp.UnitTests.TestHelpers;
+using RevendaApp.Web.Features.Despesas.Funcionarios;
+
+namespace RevendaApp.UnitTests.Features.Despesas;
+
+/// <summary>
+/// Handlers do cadastro de funcionários: o vínculo com um usuário do sistema só é aceito se o
+/// usuário pertence à mesma empresa (a tabela do Identity não é filtrada pelo tenant) e a foto
+/// respeita o limite de tamanho.
+/// </summary>
+public class FuncionariosHandlerTests
+{
+    [Fact]
+    public async Task Nao_vincula_usuario_de_outra_empresa()
+    {
+        const string banco = "funcionarios-isolamento";
+        var outraEmpresa = Guid.NewGuid();
+        using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId, banco);
+        using var dbOutra = InMemoryDbContextFactory.Create(outraEmpresa, banco);
+
+        var usuarioOutraEmpresa = new ApplicationUser
+        {
+            Id = Guid.NewGuid(),
+            UserName = "x@y.com",
+            Email = "x@y.com",
+            EmpresaId = outraEmpresa,
+        };
+        dbOutra.Users.Add(usuarioOutraEmpresa);
+        await dbOutra.SaveChangesAsync();
+
+        var tenant = new FakeTenantContext(TenantTeste.EmpresaId);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await new CriarFuncionarioCommandHandler(db, tenant)
+                .Handle(new CriarFuncionarioCommand("Maria", "Motorista", UsuarioId: usuarioOutraEmpresa.Id), default));
+    }
+
+    [Fact]
+    public async Task Vincula_usuario_da_mesma_empresa()
+    {
+        const string banco = "funcionarios-mesma-empresa";
+        using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId, banco);
+
+        var usuario = new ApplicationUser
+        {
+            Id = Guid.NewGuid(),
+            UserName = "ana@empresa.com",
+            Email = "ana@empresa.com",
+            EmpresaId = TenantTeste.EmpresaId,
+        };
+        db.Users.Add(usuario);
+        await db.SaveChangesAsync();
+
+        var tenant = new FakeTenantContext(TenantTeste.EmpresaId);
+        var id = await new CriarFuncionarioCommandHandler(db, tenant)
+            .Handle(new CriarFuncionarioCommand("Ana", "Atendente", UsuarioId: usuario.Id), default);
+
+        var funcionario = await db.Funcionarios.FindAsync(id);
+        Assert.Equal(usuario.Id, funcionario!.UsuarioId);
+    }
+
+    [Fact]
+    public async Task Foto_acima_de_500kb_e_recusada_pelo_validador()
+    {
+        var validator = new CriarFuncionarioCommandValidator();
+        var foto = "data:image/png;base64," + new string('A', 700_000);
+
+        var resultado = await validator.ValidateAsync(
+            new CriarFuncionarioCommand("Maria", "Motorista", Foto: foto));
+
+        Assert.False(resultado.IsValid);
+        Assert.Contains(resultado.Errors, e => e.PropertyName == nameof(CriarFuncionarioCommand.Foto));
+    }
+}
