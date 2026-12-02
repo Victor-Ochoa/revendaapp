@@ -5,8 +5,8 @@ using RevendaApp.Web.Features.Despesas.Funcionarios;
 using RevendaApp.Web.Features.Despesas.Lancar;
 using RevendaApp.Web.Features.Despesas.TiposDespesa;
 using RevendaApp.Web.Features.Despesas.Veiculos;
-using RevendaApp.Web.Features.Estoque.Movimentar;
 using RevendaApp.Web.Features.Estoque.Cadastrar;
+using RevendaApp.Web.Features.Estoque.Movimentar;
 using RevendaApp.Web.Features.Relatorios.Despesas;
 
 namespace RevendaApp.IntegrationTests.Tests;

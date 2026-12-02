@@ -141,7 +141,7 @@ public sealed class ObterDashboardQueryHandler(AppDbContext db, ITenantContext t
             .ToList();
 
         // Despesas: o lucro líquido desconta apenas as PAGAS dentro do período do dashboard. As em
-// aberto (atrasadas / a vencer) são informativas e não mexem no resultado.
+        // aberto (atrasadas / a vencer) são informativas e não mexem no resultado.
         var hojeBrasiliaDate = DateOnly.FromDateTime(BrasilTimeZone.ParaBrasilia(agora));
         var despesas = await db.Despesas
             .AsNoTracking()
