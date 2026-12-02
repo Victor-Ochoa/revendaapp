@@ -69,6 +69,36 @@ public class DespesasPaginaTests
         });
     }
 
+    /// <summary>
+    /// O filtro de período abre no mês corrente (spec 7.1): a primeira consulta já pede o intervalo
+    /// do dia 1º ao último dia do mês. Sem isso a tela abriria com o histórico inteiro, escondendo
+    /// o que interessa no dia a dia.
+    /// </summary>
+    [Fact]
+    public async Task Filtro_de_periodo_abre_no_mes_atual()
+    {
+        await using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.Services.AddMudServices();
+        ctx.Services.AddSingleton<AppDbContext>(InMemoryDbContextFactory.Create());
+        ctx.Services.AddSingleton<ITenantContext>(new FakeTenantContext(TenantTeste.EmpresaId));
+        ctx.Services.AddSingleton<IdentidadeEmpresaService>();
+        ctx.Services.AddSingleton(new DespesasAtualizadasNotifier());
+        ctx.Services.AddSingleton<IUsuarioAutenticado>(new AdminFake());
+        var sender = new SenderDeDespesas();
+        ctx.Services.AddSingleton<ISender>(sender);
+
+        var cut = ctx.Render<Despesas>();
+        cut.WaitForAssertion(() => Assert.NotEmpty(sender.FiltrosRecebidos));
+
+        var hoje = DateOnly.FromDateTime(
+            RevendaApp.Web.Common.BrasilTimeZone.ParaBrasilia(DateTime.UtcNow));
+        var filtro = sender.FiltrosRecebidos[0];
+
+        Assert.Equal(new DateOnly(hoje.Year, hoje.Month, 1), filtro.De);
+        Assert.Equal(new DateOnly(hoje.Year, hoje.Month, 1).AddMonths(1).AddDays(-1), filtro.Ate);
+    }
+
     private sealed class VendedorFake : IUsuarioAutenticado
     {
         public Task<bool> EhAdministradorAsync(CancellationToken cancellationToken = default) => Task.FromResult(false);
@@ -84,8 +114,15 @@ public class DespesasPaginaTests
 
     private sealed class SenderDeDespesas : ISender
     {
+        public List<FiltroDespesas> FiltrosRecebidos { get; } = [];
+
         public ValueTask<TResponse> Send<TResponse>(IQuery<TResponse> query, CancellationToken cancellationToken = default)
         {
+            if (query is ListarDespesasQuery listar)
+            {
+                FiltrosRecebidos.Add(listar.Filtro);
+            }
+
             object resposta = query switch
             {
                 ListarDespesasQuery => Array.Empty<DespesaListItem>(),

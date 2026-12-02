@@ -70,8 +70,13 @@
                 <MudSelectItem T="Guid?" Value="@((Guid?)tipo.Id)">@tipo.Nome</MudSelectItem>
             }
         </MudSelect>
+        <MudDatePicker @bind-Date="_de" @bind-Date:after="FiltroAlteradoAsync" Label="De" Variant="Variant.Outlined" Style="max-width: 170px;" />
+        <MudDatePicker @bind-Date="_ate" @bind-Date:after="FiltroAlteradoAsync" Label="Até" Variant="Variant.Outlined" Style="max-width: 170px;" />
         <MudButton Variant="Variant.Text" OnClick="LimparFiltrosAsync">Limpar</MudButton>
     </div>
+    <MudText Typo="Typo.caption" Color="Color.Secondary">
+        Período por data de pagamento; contas em aberto e atrasadas entram pela data de vencimento.
+    </MudText>
 </MudPaper>
 
 @if (_despesas is null)
@@ -140,14 +145,30 @@ else
     private StatusDespesa? _status;
     private Guid? _tipoId;
 
+    // Período abre no mês corrente (spec 7.1): "Limpar" volta a este padrão, não ao histórico todo.
+    private DateTime? _de;
+    private DateTime? _ate;
+
     protected override async Task OnInitializedAsync()
     {
+        DefinirMesAtual();
         _ehAdministrador = await UsuarioAutenticado.EhAdministradorAsync();
         _tipos = await Sender.Send(new ListarTiposDespesaQuery());
         await CarregarAsync();
     }
 
-    private FiltroDespesas MontarFiltro() => new(Status: _status, TipoDespesaId: _tipoId);
+    private void DefinirMesAtual()
+    {
+        var hoje = BrasilTimeZone.ParaBrasilia(DateTime.UtcNow);
+        _de = new DateTime(hoje.Year, hoje.Month, 1);
+        _ate = _de.Value.AddMonths(1).AddDays(-1);
+    }
+
+    private FiltroDespesas MontarFiltro() => new(
+        Status: _status,
+        TipoDespesaId: _tipoId,
+        De: _de is { } de ? DateOnly.FromDateTime(de) : null,
+        Ate: _ate is { } ate ? DateOnly.FromDateTime(ate) : null);
 
     private async Task CarregarAsync()
     {
@@ -162,6 +183,7 @@ else
     {
         _status = null;
         _tipoId = null;
+        DefinirMesAtual();
         await CarregarAsync();
     }
 
