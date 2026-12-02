@@ -1,0 +1,192 @@
+@page "/relatorios/despesas"
+@attribute [Authorize(Policy = RevendaApp.Web.Common.Authorization.Politicas.ApenasEmpresa)]
+@rendermode InteractiveServer
+@using Mediator
+@using RevendaApp.Domain.Enums
+@using RevendaApp.Web.Common
+@using RevendaApp.Web.Features.Despesas.Funcionarios
+@using RevendaApp.Web.Features.Despesas.TiposDespesa
+@using RevendaApp.Web.Features.Despesas.Veiculos
+@using RevendaApp.Web.Features.Estoque.Listar
+@using RevendaApp.Web.Features.Relatorios.Despesas
+@inject ISender Sender
+
+<PageTitle>Despesas</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">Despesas</MudText>
+
+<MudPaper Class="pa-4 mb-4">
+    <div class="d-flex flex-wrap align-center gap-4">
+        <MudDatePicker @bind-Date="_de" Label="De" Variant="Variant.Outlined" Style="max-width: 170px;" />
+        <MudDatePicker @bind-Date="_ate" Label="Até" Variant="Variant.Outlined" Style="max-width: 170px;" />
+        <MudSelect T="Guid?" @bind-Value="_tipoId" Label="Tipo" Variant="Variant.Outlined" Dense="true" Clearable="true" Style="max-width: 220px;">
+            @foreach (var tipo in _tipos)
+            {
+                <MudSelectItem T="Guid?" Value="@((Guid?)tipo.Id)">@tipo.Nome</MudSelectItem>
+            }
+        </MudSelect>
+        <MudSelect T="Guid?" @bind-Value="_veiculoId" Label="Veículo" Variant="Variant.Outlined" Dense="true" Clearable="true" Style="max-width: 200px;">
+            @foreach (var v in _veiculos)
+            {
+                <MudSelectItem T="Guid?" Value="@((Guid?)v.Id)">@v.Placa — @v.Modelo</MudSelectItem>
+            }
+        </MudSelect>
+        <MudSelect T="Guid?" @bind-Value="_funcionarioId" Label="Funcionário" Variant="Variant.Outlined" Dense="true" Clearable="true" Style="max-width: 200px;">
+            @foreach (var f in _funcionarios)
+            {
+                <MudSelectItem T="Guid?" Value="@((Guid?)f.Id)">@f.Nome</MudSelectItem>
+            }
+        </MudSelect>
+        <MudSelect T="StatusDespesa?" @bind-Value="_status" Label="Status" Variant="Variant.Outlined" Dense="true" Clearable="true" Style="max-width: 170px;">
+            <MudSelectItem T="StatusDespesa?" Value="@((StatusDespesa?)StatusDespesa.EmAberto)">Em aberto</MudSelectItem>
+            <MudSelectItem T="StatusDespesa?" Value="@((StatusDespesa?)StatusDespesa.Atrasada)">Atrasada</MudSelectItem>
+            <MudSelectItem T="StatusDespesa?" Value="@((StatusDespesa?)StatusDespesa.Paga)">Paga</MudSelectItem>
+        </MudSelect>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CarregarAsync">Aplicar</MudButton>
+    </div>
+</MudPaper>
+
+@if (_resultado is null)
+{
+    <MudProgressCircular Indeterminate="true" />
+}
+else
+{
+    <MudGrid Class="mb-4">
+        <MudItem xs="6" md="3">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.caption">Despesas no período</MudText>
+                <MudText Typo="Typo.h5">@_resultado.TotalGeral.ToString("C")</MudText>
+                <MudText Typo="Typo.caption">@_resultado.Quantidade lançamento(s)</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="6" md="3">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.caption">Lucro de vendas</MudText>
+                <MudText Typo="Typo.h5">@_resultado.LucroVendasReconhecido.ToString("C")</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="6" md="3">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.caption">Lucro líquido</MudText>
+                <MudText Typo="Typo.h5" Color="@(_resultado.LucroLiquido < 0 ? Color.Error : Color.Default)">
+                    @_resultado.LucroLiquido.ToString("C")
+                </MudText>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <MudGrid>
+        <MudItem xs="12" md="6">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.h6" Class="mb-2">Por tipo</MudText>
+                @if (_resultado.PorTipo.Count == 0)
+                {
+                    <MudText>Nenhuma despesa no período.</MudText>
+                }
+                else
+                {
+                    <MudTable Items="_resultado.PorTipo" Dense="true" Hover="true">
+                        <HeaderContent>
+                            <MudTh>Tipo</MudTh>
+                            <MudTh Style="text-align:right">Qtd</MudTh>
+                            <MudTh Style="text-align:right">Total</MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd DataLabel="Tipo">@context.Tipo</MudTd>
+                            <MudTd DataLabel="Qtd" Style="text-align:right">@context.Quantidade</MudTd>
+                            <MudTd DataLabel="Total" Style="text-align:right">@context.Total.ToString("C")</MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                }
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" md="6">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.h6" Class="mb-2">Por vínculo</MudText>
+                @if (_resultado.PorVinculo.Count == 0)
+                {
+                    <MudText>Nenhuma despesa no período.</MudText>
+                }
+                else
+                {
+                    <MudTable Items="_resultado.PorVinculo" Dense="true" Hover="true">
+                        <HeaderContent>
+                            <MudTh>Vínculo</MudTh>
+                            <MudTh>Referência</MudTh>
+                            <MudTh Style="text-align:right">Total</MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd DataLabel="Vínculo">@context.Vinculo</MudTd>
+                            <MudTd DataLabel="Referência">@context.Descricao</MudTd>
+                            <MudTd DataLabel="Total" Style="text-align:right">@context.Total.ToString("C")</MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                }
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <MudPaper Class="pa-4 mt-4">
+        <MudText Typo="Typo.h6" Class="mb-2">Detalhamento</MudText>
+        <MudTable Items="_resultado.Detalhes" Dense="true" Hover="true">
+            <HeaderContent>
+                <MudTh>Data</MudTh>
+                <MudTh>Descrição</MudTh>
+                <MudTh>Tipo</MudTh>
+                <MudTh>Vínculo</MudTh>
+                <MudTh>Quem lançou</MudTh>
+                <MudTh>Status</MudTh>
+                <MudTh Style="text-align:right">Valor</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Data">@context.DataReferencia.ToString("dd/MM/yyyy")</MudTd>
+                <MudTd DataLabel="Descrição">@context.Descricao</MudTd>
+                <MudTd DataLabel="Tipo">@context.Tipo</MudTd>
+                <MudTd DataLabel="Vínculo">@(context.Vinculo ?? "Loja")</MudTd>
+                <MudTd DataLabel="Quem lançou">@context.QuemLancou</MudTd>
+                <MudTd DataLabel="Status">@RotuloStatus(context.Status)</MudTd>
+                <MudTd DataLabel="Valor" Style="text-align:right">@context.Valor.ToString("C")</MudTd>
+            </RowTemplate>
+        </MudTable>
+    </MudPaper>
+}
+
+@code {
+    private DateTime? _de = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private DateTime? _ate = DateTime.Today;
+    private Guid? _tipoId;
+    private Guid? _veiculoId;
+    private Guid? _funcionarioId;
+    private StatusDespesa? _status;
+
+    private IReadOnlyList<TipoDespesaListItem> _tipos = [];
+    private IReadOnlyList<VeiculoListItem> _veiculos = [];
+    private IReadOnlyList<FuncionarioListItem> _funcionarios = [];
+
+    private RelatorioDespesasResult? _resultado;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _tipos = await Sender.Send(new ListarTiposDespesaQuery());
+        _veiculos = await Sender.Send(new ListarVeiculosQuery());
+        _funcionarios = await Sender.Send(new ListarFuncionariosQuery());
+        await CarregarAsync();
+    }
+
+    private async Task CarregarAsync()
+    {
+        var de = DateOnly.FromDateTime(_de ?? DateTime.Today);
+        var ate = DateOnly.FromDateTime(_ate ?? DateTime.Today);
+
+        _resultado = await Sender.Send(new ObterRelatorioDespesasQuery(
+            de, ate, _tipoId, _veiculoId, _funcionarioId, null, null, _status));
+    }
+
+    private static string RotuloStatus(StatusDespesa status) => status switch
+    {
+        StatusDespesa.Paga => "Paga",
+        StatusDespesa.Atrasada => "Atrasada",
+        _ => "Em aberto",
+    };
+}
