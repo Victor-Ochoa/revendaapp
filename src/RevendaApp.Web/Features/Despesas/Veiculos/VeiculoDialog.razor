@@ -1,0 +1,113 @@
+@using FluentValidation
+@using Mediator
+
+@inject ISender Sender
+
+<MudDialog>
+    <DialogContent>
+        @if (!string.IsNullOrEmpty(_errorMessage))
+        {
+            <MudAlert Severity="MudBlazor.Severity.Error" Class="mb-4">@_errorMessage</MudAlert>
+        }
+
+        <MudTextField T="string" @bind-Value="_placa" Label="Placa" Variant="Variant.Outlined" Class="mb-4" />
+        <MudTextField T="string" @bind-Value="_modelo" Label="Modelo" Variant="Variant.Outlined" Class="mb-4" />
+        <MudTextField T="string" @bind-Value="_marca" Label="Marca (opcional)" Variant="Variant.Outlined" Class="mb-4" />
+        <MudNumericField T="int?" @bind-Value="_ano" Label="Ano (opcional)" Variant="Variant.Outlined" Class="mb-4" />
+
+        <MudSelect T="int" @bind-Value="_mesIpva" Label="Mês de vencimento do IPVA" Variant="Variant.Outlined" Class="mb-4">
+            @for (var mes = 1; mes <= 12; mes++)
+            {
+                <MudSelectItem T="int" Value="@mes">@NomeDoMes(mes)</MudSelectItem>
+            }
+        </MudSelect>
+
+        <MudTextField T="string" @bind-Value="_observacao" Label="Observação (opcional)" Variant="Variant.Outlined" Lines="2" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancelar">Cancelar</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SalvarAsync" Disabled="_salvando">Salvar</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>Veículo a editar; <c>null</c> cria um novo.</summary>
+    [Parameter]
+    public VeiculoListItem? Veiculo { get; set; }
+
+    private string? _placa;
+    private string? _modelo;
+    private string? _marca;
+    private int? _ano;
+    private int _mesIpva = 1;
+    private string? _observacao;
+    private string? _errorMessage;
+    private bool _salvando;
+
+    protected override void OnInitialized()
+    {
+        if (Veiculo is { } veiculo)
+        {
+            _placa = veiculo.Placa;
+            _modelo = veiculo.Modelo;
+            _marca = veiculo.Marca;
+            _ano = veiculo.Ano;
+            _mesIpva = veiculo.MesVencimentoIpva;
+        }
+    }
+
+    private async Task SalvarAsync()
+    {
+        _salvando = true;
+        _errorMessage = null;
+        try
+        {
+            if (Veiculo is { } veiculo)
+            {
+                await Sender.Send(new EditarVeiculoCommand(
+                    veiculo.Id, _placa ?? string.Empty, _modelo ?? string.Empty, _mesIpva, _marca, _ano, _observacao));
+            }
+            else
+            {
+                await Sender.Send(new CriarVeiculoCommand(
+                    _placa ?? string.Empty, _modelo ?? string.Empty, _mesIpva, _marca, _ano, _observacao));
+            }
+
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        catch (ValidationException ex)
+        {
+            _errorMessage = string.Join(" ", ex.Errors.Select(e => e.ErrorMessage));
+        }
+        catch (InvalidOperationException ex)
+        {
+            _errorMessage = ex.Message;
+        }
+        finally
+        {
+            _salvando = false;
+        }
+    }
+
+    private void Cancelar() => MudDialog.Cancel();
+
+    private static string NomeDoMes(int mes) => mes switch
+    {
+        1 => "Janeiro",
+        2 => "Fevereiro",
+        3 => "Março",
+        4 => "Abril",
+        5 => "Maio",
+        6 => "Junho",
+        7 => "Julho",
+        8 => "Agosto",
+        9 => "Setembro",
+        10 => "Outubro",
+        11 => "Novembro",
+        12 => "Dezembro",
+        _ => "—",
+    };
+}

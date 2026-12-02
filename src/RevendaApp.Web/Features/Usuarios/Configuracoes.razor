@@ -6,6 +6,9 @@
 @using RevendaApp.Web.Common
 @using RevendaApp.Web.Features.Admin.Vendas
 @using RevendaApp.Web.Features.ConfiguracaoEmpresa
+@using RevendaApp.Web.Features.Despesas.Funcionarios
+@using RevendaApp.Web.Features.Despesas.TiposDespesa
+@using RevendaApp.Web.Features.Despesas.Veiculos
 @using RevendaApp.Web.Features.Usuarios
 @using RevendaApp.Web.Features.Usuarios.Cadastrar
 @using RevendaApp.Web.Features.Usuarios.Listar
@@ -23,6 +26,18 @@
 <MudTabs Class="mb-4">
     <MudTabPanel Text="Minha Empresa">
         <ConfigEmpresaTab />
+    </MudTabPanel>
+
+    <MudTabPanel Text="Veículos">
+        <VeiculosTab />
+    </MudTabPanel>
+
+    <MudTabPanel Text="Funcionários">
+        <FuncionariosTab />
+    </MudTabPanel>
+
+    <MudTabPanel Text="Tipos de Despesa">
+        <TiposDespesaTab />
     </MudTabPanel>
 
     <MudTabPanel Text="Usuários">

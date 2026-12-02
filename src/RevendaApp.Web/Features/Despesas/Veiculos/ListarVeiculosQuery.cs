@@ -13,4 +13,5 @@ public sealed record VeiculoListItem(
     string? Marca,
     int? Ano,
     int MesVencimentoIpva,
-    bool Ativo);
+    bool Ativo,
+    string? Observacao = null);

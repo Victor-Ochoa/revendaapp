@@ -13,4 +13,5 @@ public sealed record FuncionarioListItem(
     string? Foto,
     Guid? UsuarioId,
     string? UsuarioEmail,
-    bool Ativo);
+    bool Ativo,
+    string? Descricao = null);

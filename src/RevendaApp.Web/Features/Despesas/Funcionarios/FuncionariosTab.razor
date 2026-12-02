@@ -1,0 +1,135 @@
+@using Mediator
+
+@inject ISender Sender
+@inject IDialogService DialogService
+
+<div class="d-flex align-center mb-4">
+    <MudText Typo="Typo.body2" Color="Color.Secondary">
+        Funcionários usados como vínculo das despesas (vale, salário, adiantamento).
+    </MudText>
+    <MudSpacer />
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+               OnClick="AbrirNovoAsync">Novo funcionário</MudButton>
+</div>
+
+@if (_funcionarios is null)
+{
+    <MudProgressCircular Indeterminate="true" />
+}
+else if (_funcionarios.Count == 0)
+{
+    <MudText>Nenhum funcionário cadastrado.</MudText>
+}
+else
+{
+    <MudTable Items="_funcionarios" Hover="true" Dense="true">
+        <HeaderContent>
+            <MudTh>Foto</MudTh>
+            <MudTh>Nome</MudTh>
+            <MudTh>Cargo</MudTh>
+            <MudTh>Usuário do sistema</MudTh>
+            <MudTh>Status</MudTh>
+            <MudTh>Ações</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="Foto">
+                @if (!string.IsNullOrEmpty(context.Foto))
+                {
+                    <img src="@context.Foto" alt="@context.Nome" class="funcionario-foto" />
+                }
+                else
+                {
+                    <MudAvatar Size="Size.Small" Color="Color.Default">@Iniciais(context.Nome)</MudAvatar>
+                }
+            </MudTd>
+            <MudTd DataLabel="Nome">
+                <strong>@context.Nome</strong>
+                @if (!string.IsNullOrEmpty(context.Descricao))
+                {
+                    <small class="d-block text-secondary">@context.Descricao</small>
+                }
+            </MudTd>
+            <MudTd DataLabel="Cargo">@context.Cargo</MudTd>
+            <MudTd DataLabel="Usuário do sistema">@(context.UsuarioEmail ?? "—")</MudTd>
+            <MudTd DataLabel="Status">
+                <MudChip T="string" Size="Size.Small" Color="@(context.Ativo ? Color.Success : Color.Default)">
+                    @(context.Ativo ? "Ativo" : "Inativo")
+                </MudChip>
+            </MudTd>
+            <MudTd DataLabel="Ações">
+                <MudTooltip Text="Editar funcionário">
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small"
+                                   OnClick="@(() => AbrirEdicaoAsync(context))" />
+                </MudTooltip>
+                <MudTooltip Text="@(context.Ativo ? "Desativar" : "Ativar")">
+                    <MudIconButton Icon="@(context.Ativo ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                                   Size="Size.Small" OnClick="@(() => AlternarAsync(context))" />
+                </MudTooltip>
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+}
+
+@code {
+    private IReadOnlyList<FuncionarioListItem>? _funcionarios;
+
+    protected override async Task OnInitializedAsync() => await CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        _funcionarios = await Sender.Send(new ListarFuncionariosQuery(IncluirInativos: true));
+    }
+
+    private async Task AbrirNovoAsync()
+    {
+        var dialog = await DialogService.ShowAsync<FuncionarioDialog>("Novo funcionário", new DialogOptions
+        {
+            MaxWidth = MaxWidth.Small,
+            FullWidth = true,
+        });
+
+        if ((await dialog.Result) is { Canceled: false })
+        {
+            await CarregarAsync();
+        }
+    }
+
+    private async Task AbrirEdicaoAsync(FuncionarioListItem funcionario)
+    {
+        var parameters = new DialogParameters<FuncionarioDialog> { { x => x.Funcionario, funcionario } };
+        var dialog = await DialogService.ShowAsync<FuncionarioDialog>("Editar funcionário", parameters, new DialogOptions
+        {
+            MaxWidth = MaxWidth.Small,
+            FullWidth = true,
+        });
+
+        if ((await dialog.Result) is { Canceled: false })
+        {
+            await CarregarAsync();
+        }
+    }
+
+    private async Task AlternarAsync(FuncionarioListItem funcionario)
+    {
+        try
+        {
+            await Sender.Send(new AlternarFuncionarioCommand(funcionario.Id));
+            await CarregarAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            await DialogService.ShowMessageBoxAsync("Não foi possível alterar", ex.Message);
+        }
+    }
+
+    private static string Iniciais(string nome)
+    {
+        var partes = nome.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return partes.Length switch
+        {
+            0 => "?",
+            1 => partes[0][..1].ToUpperInvariant(),
+            _ => string.Concat(partes[0][..1], partes[^1][..1]).ToUpperInvariant(),
+        };
+    }
+}

@@ -20,7 +20,7 @@ public sealed class ListarVeiculosQueryHandler(AppDbContext db, ITenantContext t
             .Where(v => query.IncluirInativos || v.Ativo)
             .OrderBy(v => v.Placa)
             .Select(v => new VeiculoListItem(
-                v.Id, v.Placa, v.Modelo, v.Marca, v.Ano, v.MesVencimentoIpva, v.Ativo))
+                v.Id, v.Placa, v.Modelo, v.Marca, v.Ano, v.MesVencimentoIpva, v.Ativo, v.Observacao))
             .ToListAsync(cancellationToken);
     }
 }

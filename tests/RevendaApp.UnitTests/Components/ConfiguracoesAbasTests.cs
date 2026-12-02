@@ -13,6 +13,9 @@ using RevendaApp.UnitTests.TestHelpers;
 using RevendaApp.Web.Common;
 using RevendaApp.Web.Features.Admin.Vendas;
 using RevendaApp.Web.Features.ConfiguracaoEmpresa;
+using RevendaApp.Web.Features.Despesas.Funcionarios;
+using RevendaApp.Web.Features.Despesas.TiposDespesa;
+using RevendaApp.Web.Features.Despesas.Veiculos;
 using RevendaApp.Web.Features.Usuarios;
 using RevendaApp.Web.Features.Usuarios.Listar;
 
@@ -30,7 +33,7 @@ namespace RevendaApp.UnitTests.Components;
 public class ConfiguracoesAbasTests
 {
     [Fact]
-    public async Task Minha_empresa_e_a_primeira_aba()
+    public async Task Abas_aparecem_na_ordem_declarada_com_os_cadastros_de_despesas()
     {
         await using var ctx = new BunitContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
@@ -46,10 +49,13 @@ public class ConfiguracoesAbasTests
 
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindComponents<MudTabPanel>()));
 
-        var abas = cut.FindComponents<MudTabPanel>();
-
         // A ordem de renderização dos painéis é a ordem declarada em `Configuracoes.razor`.
-        Assert.Equal("Minha Empresa", abas[0].Instance.Text);
+        // "Minha Empresa" abre a tela (cadastro do próprio admin); os cadastros de apoio às
+        // despesas ficam antes de Usuários e Vendas.
+        var textos = cut.FindComponents<MudTabPanel>().Select(p => p.Instance.Text).ToList();
+        Assert.Equal(
+            ["Minha Empresa", "Veículos", "Funcionários", "Tipos de Despesa", "Usuários", "Vendas"],
+            textos);
     }
 
     /// <summary>
@@ -76,6 +82,15 @@ public class ConfiguracoesAbasTests
 
                 case ObterConfigEmpresaQuery:
                     return ValueTask.FromResult((TResponse)(object?)null!);
+
+                case ListarVeiculosQuery:
+                    return ValueTask.FromResult((TResponse)(object)Array.Empty<VeiculoListItem>());
+
+                case ListarFuncionariosQuery:
+                    return ValueTask.FromResult((TResponse)(object)Array.Empty<FuncionarioListItem>());
+
+                case ListarTiposDespesaQuery:
+                    return ValueTask.FromResult((TResponse)(object)Array.Empty<TipoDespesaListItem>());
 
                 default:
                     throw new NotSupportedException($"Consulta não esperada no teste: {query.GetType().Name}.");
