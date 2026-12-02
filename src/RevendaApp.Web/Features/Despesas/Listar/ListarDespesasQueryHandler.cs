@@ -30,6 +30,7 @@ public sealed class ListarDespesasQueryHandler(AppDbContext db, ITenantContext t
         return linhas.Select(d => new DespesaListItem(
             d.Id,
             d.Descricao,
+            d.TipoDespesaId,
             d.TipoDespesa?.Nome ?? "—",
             d.TipoDespesa?.Vinculo ?? Domain.Enums.VinculoDespesa.Nenhum,
             DescreverVinculo(d),
@@ -38,7 +39,10 @@ public sealed class ListarDespesasQueryHandler(AppDbContext db, ITenantContext t
             d.DataPagamento,
             d.Status(hoje),
             d.QuemLancouNome,
-            d.Observacao))
+            d.Observacao,
+            d.VeiculoId,
+            d.FuncionarioId,
+            d.ProdutoId))
             .ToList();
     }
 

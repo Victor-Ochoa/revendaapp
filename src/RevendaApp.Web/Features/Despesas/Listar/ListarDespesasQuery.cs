@@ -17,6 +17,7 @@ public sealed record ListarDespesasQuery(FiltroDespesas Filtro) : IQuery<IReadOn
 public sealed record DespesaListItem(
     Guid Id,
     string Descricao,
+    Guid TipoDespesaId,
     string TipoNome,
     VinculoDespesa Vinculo,
     string? VinculoDescricao,
@@ -25,7 +26,10 @@ public sealed record DespesaListItem(
     DateOnly? DataPagamento,
     StatusDespesa Status,
     string QuemLancouNome,
-    string? Observacao);
+    string? Observacao,
+    Guid? VeiculoId = null,
+    Guid? FuncionarioId = null,
+    Guid? ProdutoId = null);
 
 /// <summary>KPIs da tela de despesas: total em aberto, atrasado e pago no período do filtro.</summary>
 public sealed record ObterResumoDespesasQuery(FiltroDespesas Filtro) : IQuery<ResumoDespesas>;
