@@ -347,8 +347,13 @@ lucro líquido.
 - `SeedDemoData` passa a criar veículo, funcionário, tipos e algumas despesas (pagas e em
   aberto) na empresa demo, incluindo uma compra de estoque com despesa vinculada a um produto.
 - Rotina idempotente `SemearTiposDespesaPadrao` roda no startup para cada empresa sem tipos.
-- Auditoria: `RegistroAuditoria.Acoes` ganha `DespesaRegistrada`, `DespesaPaga`,
-  `DespesaExcluida`, `VeiculoCriado` etc., gravadas com `EmpresaId` explícito.
+- Auditoria: `RegistroAuditoria.Acoes` ganha `DespesaRegistrada` (também na despesa criada pelo
+  atalho da movimentação de estoque), `DespesaEditada`, `DespesaPaga`, `DespesaReaberta`,
+  `DespesaExcluida` e as ações de veículo/funcionário/tipo (`Criado`/`Editado`/`Inativado`/
+  `Reativado`, mais `TipoDespesaExcluido`), gravadas com `EmpresaId` explícito e `Origem = App`, no
+  mesmo `SaveChanges` da mutação. Edição sem alteração real não grava; o retrato "antes → depois"
+  inclui **todo** campo editável (ano/observação do veículo, descrição do funcionário, id do
+  cadastro vinculado à despesa) e a foto do funcionário entra só como "com foto"/"sem foto".
 
 ## 9. Testes
 
