@@ -7,6 +7,7 @@ using RevendaApp.Infrastructure;
 using RevendaApp.Infrastructure.Identity;
 using RevendaApp.Web.Common;
 using RevendaApp.Web.Features.Auth;
+using RevendaApp.Web.Features.Despesas.Seed;
 
 namespace RevendaApp.Web.Features.Seed;
 
@@ -77,6 +78,10 @@ public static class SeedDemoData
         // Todo o restante roda com o tenant FIXO da empresa demo: o interceptor preenche o
         // EmpresaId das linhas e o filtro global isola a leitura.
         await using var db = criarContextoDaEmpresa(empresaDemo.Id);
+
+        // A empresa demo nasce com os tipos de despesa padrão (idempotente): as despesas abaixo
+        // usam os tipos semeados por nome.
+        await SemearTiposDespesaPadrao.ExecutarAsync(db, empresaDemo.Id, CancellationToken.None);
 
         // Idempotência POR EMPRESA: só pula se a empresa demo já tiver produtos. Um produto legado
         // com EmpresaId = Guid.Empty (visível apenas no modo central) não bloqueia o seed.
@@ -186,6 +191,50 @@ public static class SeedDemoData
         db.EmprestimosVasilhames.Add(parcialCarlos);
         botijao45.RegistrarEmprestimoVasilhame(2);
         botijao45.RegistrarDevolucaoVasilhame(1);
+
+        await db.SaveChangesAsync();
+
+        // ---- Despesas ----
+        // Veículo, funcionário e despesas de exemplo para a tela /despesas e o dashboard já nascerem
+        // com dados: uma paga no mês corrente, uma em aberto (vencimento futuro) e uma atrasada.
+        var veiculo = new Veiculo("ABC1D23", "Fiorino", mesVencimentoIpva: 3, marca: "Fiat", ano: 2021);
+        var funcionaria = new Funcionario("Fernanda Alves", "Atendente", descricao: "Vendas no balcão");
+        db.Veiculos.Add(veiculo);
+        db.Funcionarios.Add(funcionaria);
+
+        var tiposPorNome = await db.TiposDespesa.ToDictionaryAsync(t => t.Nome, t => t.Id);
+        var hoje = DateOnly.FromDateTime(agora);
+
+        Despesa Criar(string descricao, string tipo, decimal valor, DateOnly vencimento,
+            DateOnly? pagamento = null, Guid? veiculoId = null, Guid? funcionarioId = null, Guid? produtoId = null) =>
+            new(descricao, tiposPorNome[tipo], valor, vencimento, pagamento,
+                veiculoId, funcionarioId, produtoId, quemLancouNome: NomeAdminDemo);
+
+        var despesas = new List<Despesa>
+        {
+            // Paga no mês corrente (entra no lucro líquido do período).
+            Criar("Conta de luz do mês", "Conta de luz", 320.45m,
+                hoje.AddDays(-12), hoje.AddDays(-10)),
+            // Em aberto, vencimento futuro.
+            Criar("Internet do mês", "Internet", 149.90m, hoje.AddDays(8)),
+            // Atrasada (venceu antes de hoje, sem pagamento).
+            Criar("IPVA 2026", "IPVA", 480m, hoje.AddDays(-5), veiculoId: veiculo.Id),
+            // Vale pago à funcionária no mês corrente.
+            Criar("Vale do mês para a atendente", "Vale para funcionário", 200m,
+                hoje.AddDays(-3), hoje.AddDays(-3), funcionarioId: funcionaria.Id),
+        };
+
+        db.Despesas.AddRange(despesas);
+
+        // Compra de estoque com despesa já paga, vinculada ao produto — exercita o atalho da
+        // movimentação de estoque e o filtro por produto no relatório.
+        var quantidadeComprada = 10;
+        botijao13.RegistrarEntrada(quantidadeComprada);
+        db.MovimentacoesEstoque.Add(new MovimentacaoEstoque(
+            botijao13.Id, TipoMovimentacaoEstoque.Entrada, quantidadeComprada,
+            "Compra de estoque", agora.AddDays(-6)));
+        db.Despesas.Add(Criar("Compra de botijões 13kg", "Compra de estoque", 800m,
+            hoje.AddDays(-6), hoje.AddDays(-6), produtoId: botijao13.Id));
 
         await db.SaveChangesAsync();
 

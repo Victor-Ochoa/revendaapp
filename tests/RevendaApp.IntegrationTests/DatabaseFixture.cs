@@ -42,6 +42,10 @@ public sealed class DatabaseFixture : IAsyncLifetime
     /// </remarks>
     public static IReadOnlyList<string> TabelasDoReset { get; } =
     [
+        "Despesas",
+        "TiposDespesa",
+        "Funcionarios",
+        "Veiculos",
         "ItensVenda",
         "Pagamentos",
         "Vendas",

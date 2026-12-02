@@ -51,6 +51,10 @@ public class ResetDatabaseTests(DatabaseFixture fixture) : IClassFixture<Databas
             Assert.NotEmpty(await db.PrecosPersonalizadosClientes.ToListAsync());
             Assert.NotEmpty(await db.EmprestimosVasilhames.ToListAsync());
             Assert.NotEmpty(await db.RecorrenciasCompra.ToListAsync());
+            Assert.NotEmpty(await db.Veiculos.ToListAsync());
+            Assert.NotEmpty(await db.Funcionarios.ToListAsync());
+            Assert.NotEmpty(await db.TiposDespesa.ToListAsync());
+            Assert.NotEmpty(await db.Despesas.ToListAsync());
             Assert.NotEmpty(await db.RegistrosAuditoria.ToListAsync());
             Assert.Contains(db.Users, u => u.Email == emailDoUsuarioDeTeste);
         }
@@ -69,6 +73,10 @@ public class ResetDatabaseTests(DatabaseFixture fixture) : IClassFixture<Databas
             Assert.Empty(await db.PrecosPersonalizadosClientes.ToListAsync());
             Assert.Empty(await db.EmprestimosVasilhames.ToListAsync());
             Assert.Empty(await db.RecorrenciasCompra.ToListAsync());
+            Assert.Empty(await db.Veiculos.ToListAsync());
+            Assert.Empty(await db.Funcionarios.ToListAsync());
+            Assert.Empty(await db.TiposDespesa.ToListAsync());
+            Assert.Empty(await db.Despesas.ToListAsync());
             Assert.Empty(await db.RegistrosAuditoria.ToListAsync());
 
             // O usuário criado pelo teste saiu. (Não se asserta "AspNetUsers vazio": o
@@ -215,6 +223,16 @@ public class ResetDatabaseTests(DatabaseFixture fixture) : IClassFixture<Databas
             db.EmprestimosVasilhames.Add(new EmprestimoVasilhame(clienteId, produtoId, 1, vendaId: vendaId));
             db.PrecosPersonalizadosClientes.Add(new PrecoPersonalizadoCliente(clienteId, produtoId, 90m));
             db.RecorrenciasCompra.Add(new RecorrenciaCompra(clienteId, produtoId, DateTime.UtcNow, 7m, 1));
+
+            // Despesas: tipo → despesa, com vínculos a produto (FK) para o reset provar que limpa
+            // as quatro tabelas novas na ordem certa.
+            var tipoDespesa = new TipoDespesa("Conta de luz reset", VinculoDespesa.Produto);
+            db.TiposDespesa.Add(tipoDespesa);
+            db.Veiculos.Add(new Veiculo("RST1A23", "Saveiro", 6));
+            db.Funcionarios.Add(new Funcionario("Funcionário Reset", "Ajudante"));
+            db.Despesas.Add(new Despesa(
+                "Despesa do reset", tipoDespesa.Id, 10m, DateOnly.FromDateTime(DateTime.UtcNow),
+                produtoId: produtoId));
             db.RegistrosAuditoria.Add(new RegistroAuditoria(
                 null, null, "sistema", RegistroAuditoria.Acoes.EmpresaEditada,
                 "Registro de teste do reset", RegistroAuditoria.Origens.Central));
