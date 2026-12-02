@@ -85,4 +85,53 @@ public class RelatorioDespesasQueryHandlerTests
         Assert.Equal(100m, resultado.TotalGeral);
         Assert.Equal(resultado.LucroVendasReconhecido - 100m, resultado.LucroLiquido);
     }
+
+    [Fact]
+    public async Task Lucro_liquido_nao_desconta_despesa_em_aberto()
+    {
+        using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
+        var tenant = new FakeTenantContext(TenantTeste.EmpresaId);
+
+        var tipo = new TipoDespesa("Luz", VinculoDespesa.Nenhum);
+        db.TiposDespesa.Add(tipo);
+        await db.SaveChangesAsync();
+
+        db.Despesas.Add(new Despesa("Luz paga", tipo.Id, 100m, new DateOnly(2026, 12, 5),
+            dataPagamento: new DateOnly(2026, 12, 6)));
+        db.Despesas.Add(new Despesa("Luz em aberto", tipo.Id, 500m, new DateOnly(2026, 12, 20)));
+        await db.SaveChangesAsync();
+
+        var resultado = await new ObterRelatorioDespesasQueryHandler(db, tenant).Handle(
+            new ObterRelatorioDespesasQuery(new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31)),
+            default);
+
+        // Total do período inclui as duas (uma paga, uma em aberto por vencimento)...
+        Assert.Equal(600m, resultado.TotalGeral);
+        // ...mas só a paga reduz o lucro: conta em aberto ainda não saiu do caixa.
+        Assert.Equal(resultado.LucroVendasReconhecido - 100m, resultado.LucroLiquido);
+    }
+
+    [Fact]
+    public async Task Lucro_liquido_ignora_despesa_paga_fora_do_periodo()
+    {
+        using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
+        var tenant = new FakeTenantContext(TenantTeste.EmpresaId);
+
+        var tipo = new TipoDespesa("Luz", VinculoDespesa.Nenhum);
+        db.TiposDespesa.Add(tipo);
+        await db.SaveChangesAsync();
+
+        // Venceu no período, mas foi paga no mês seguinte: pela regra de período (paga entra pela
+        // data de pagamento) ela pertence a janeiro, não a dezembro — nem na lista, nem no líquido.
+        db.Despesas.Add(new Despesa("Luz", tipo.Id, 100m, new DateOnly(2026, 12, 20),
+            dataPagamento: new DateOnly(2027, 1, 5)));
+        await db.SaveChangesAsync();
+
+        var resultado = await new ObterRelatorioDespesasQueryHandler(db, tenant).Handle(
+            new ObterRelatorioDespesasQuery(new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31)),
+            default);
+
+        Assert.Equal(0m, resultado.TotalGeral);
+        Assert.Equal(resultado.LucroVendasReconhecido, resultado.LucroLiquido);
+    }
 }

@@ -74,6 +74,12 @@ public sealed class ObterRelatorioDespesasQueryHandler(AppDbContext db, ITenantC
 
         var lucroVendas = VendaLucro.Reconhecido(vendas);
 
+        // Só a despesa efetivamente paga dentro do período reduz o lucro: a em aberto ainda não
+        // saiu do caixa, e a paga fora do período pertence ao período do pagamento.
+        var despesasPagasNoPeriodo = despesas
+            .Where(d => d.DataPagamento >= query.De && d.DataPagamento <= query.Ate)
+            .Sum(d => d.Valor);
+
         return new RelatorioDespesasResult(
             totalGeral,
             despesas.Count,
@@ -82,7 +88,7 @@ public sealed class ObterRelatorioDespesasQueryHandler(AppDbContext db, ITenantC
             porStatus,
             detalhes,
             lucroVendas,
-            lucroVendas - totalGeral);
+            lucroVendas - despesasPagasNoPeriodo);
     }
 
     private static IQueryable<Despesa> AplicarFiltros(
