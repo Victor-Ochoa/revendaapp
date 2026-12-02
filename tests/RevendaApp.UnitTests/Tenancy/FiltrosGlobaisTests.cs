@@ -44,7 +44,9 @@ public class FiltrosGlobaisTests
     private static readonly string[] ComFiltroEsperado =
     [
         "Cliente",
+        "Despesa",
         "EmprestimoVasilhame",
+        "Funcionario",
         "HistoricoEstoque",
         "ItemVenda",
         "MovimentacaoEstoque",
@@ -52,6 +54,8 @@ public class FiltrosGlobaisTests
         "PrecoPersonalizadoCliente",
         "Produto",
         "RecorrenciaCompra",
+        "TipoDespesa",
+        "Veiculo",
         "Venda",
     ];
 

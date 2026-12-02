@@ -193,6 +193,82 @@ namespace RevendaApp.Infrastructure.Migrations
                     b.ToTable("Clientes", (string)null);
                 });
 
+            modelBuilder.Entity("RevendaApp.Domain.Entities.Despesa", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CriadaEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly?>("DataPagamento")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly>("DataVencimento")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Descricao")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ExcluidaEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("FuncionarioId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Observacao")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid?>("ProdutoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("QuemLancouNome")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid?>("QuemLancouUsuarioId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TipoDespesaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Valor")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<Guid?>("VeiculoId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FuncionarioId");
+
+                    b.HasIndex("ProdutoId");
+
+                    b.HasIndex("TipoDespesaId");
+
+                    b.HasIndex("VeiculoId");
+
+                    b.HasIndex("EmpresaId", "DataPagamento");
+
+                    b.HasIndex("EmpresaId", "DataVencimento");
+
+                    b.HasIndex("EmpresaId", "ExcluidaEm");
+
+                    b.HasIndex("EmpresaId", "QuemLancouUsuarioId");
+
+                    b.HasIndex("EmpresaId", "TipoDespesaId");
+
+                    b.ToTable("Despesas", (string)null);
+                });
+
             modelBuilder.Entity("RevendaApp.Domain.Entities.Empresa", b =>
                 {
                     b.Property<Guid>("Id")
@@ -310,6 +386,49 @@ namespace RevendaApp.Infrastructure.Migrations
                     b.HasIndex("EmpresaId", "DevolvidoEm");
 
                     b.ToTable("EmprestimosVasilhames", (string)null);
+                });
+
+            modelBuilder.Entity("RevendaApp.Domain.Entities.Funcionario", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Ativo")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("Cargo")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Descricao")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Foto")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<Guid?>("UsuarioId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "Nome");
+
+                    b.ToTable("Funcionarios", (string)null);
                 });
 
             modelBuilder.Entity("RevendaApp.Domain.Entities.HistoricoEstoque", b =>
@@ -666,6 +785,90 @@ namespace RevendaApp.Infrastructure.Migrations
                     b.ToTable("RegistrosAuditoria", (string)null);
                 });
 
+            modelBuilder.Entity("RevendaApp.Domain.Entities.TipoDespesa", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Ativo")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("NomeNormalizado")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<bool>("Padrao")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Vinculo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "NomeNormalizado")
+                        .IsUnique();
+
+                    b.ToTable("TiposDespesa", (string)null);
+                });
+
+            modelBuilder.Entity("RevendaApp.Domain.Entities.Veiculo", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("Ano")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("Ativo")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Marca")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<int>("MesVencimentoIpva")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Modelo")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("Observacao")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Placa")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "Placa")
+                        .IsUnique();
+
+                    b.ToTable("Veiculos", (string)null);
+                });
+
             modelBuilder.Entity("RevendaApp.Domain.Entities.Venda", b =>
                 {
                     b.Property<Guid>("Id")
@@ -871,6 +1074,38 @@ namespace RevendaApp.Infrastructure.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("RevendaApp.Domain.Entities.Despesa", b =>
+                {
+                    b.HasOne("RevendaApp.Domain.Entities.Funcionario", "Funcionario")
+                        .WithMany()
+                        .HasForeignKey("FuncionarioId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("RevendaApp.Domain.Entities.Produto", "Produto")
+                        .WithMany()
+                        .HasForeignKey("ProdutoId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("RevendaApp.Domain.Entities.TipoDespesa", "TipoDespesa")
+                        .WithMany()
+                        .HasForeignKey("TipoDespesaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RevendaApp.Domain.Entities.Veiculo", "Veiculo")
+                        .WithMany()
+                        .HasForeignKey("VeiculoId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Funcionario");
+
+                    b.Navigation("Produto");
+
+                    b.Navigation("TipoDespesa");
+
+                    b.Navigation("Veiculo");
                 });
 
             modelBuilder.Entity("RevendaApp.Domain.Entities.EmprestimoVasilhame", b =>

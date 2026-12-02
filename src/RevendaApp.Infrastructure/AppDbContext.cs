@@ -67,6 +67,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
     public DbSet<PrecoPersonalizadoCliente> PrecosPersonalizadosClientes => Set<PrecoPersonalizadoCliente>();
     public DbSet<EmprestimoVasilhame> EmprestimosVasilhames => Set<EmprestimoVasilhame>();
     public DbSet<RecorrenciaCompra> RecorrenciasCompra => Set<RecorrenciaCompra>();
+    public DbSet<Veiculo> Veiculos => Set<Veiculo>();
+    public DbSet<Funcionario> Funcionarios => Set<Funcionario>();
+    public DbSet<TipoDespesa> TiposDespesa => Set<TipoDespesa>();
+    public DbSet<Despesa> Despesas => Set<Despesa>();
 
     /// <summary>
     /// Trilha de auditoria das ações relevantes.
@@ -117,5 +121,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
         builder.Entity<PrecoPersonalizadoCliente>().HasQueryFilter(p => _empresaId == null || p.EmpresaId == _empresaId);
         builder.Entity<EmprestimoVasilhame>().HasQueryFilter(e => _empresaId == null || e.EmpresaId == _empresaId);
         builder.Entity<RecorrenciaCompra>().HasQueryFilter(r => _empresaId == null || r.EmpresaId == _empresaId);
+        builder.Entity<Veiculo>().HasQueryFilter(v => _empresaId == null || v.EmpresaId == _empresaId);
+        builder.Entity<Funcionario>().HasQueryFilter(f => _empresaId == null || f.EmpresaId == _empresaId);
+        builder.Entity<TipoDespesa>().HasQueryFilter(t => _empresaId == null || t.EmpresaId == _empresaId);
+        builder.Entity<Despesa>().HasQueryFilter(d => _empresaId == null || d.EmpresaId == _empresaId);
     }
 }
