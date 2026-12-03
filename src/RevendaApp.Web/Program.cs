@@ -24,6 +24,7 @@ using RevendaApp.Web.Components;
 using RevendaApp.Web.Features.Auth;
 using RevendaApp.Web.Features.Auth.Login;
 using RevendaApp.Web.Features.ConfiguracaoEmpresa;
+using RevendaApp.Web.Features.Despesas.Seed;
 using RevendaApp.Web.Features.Fiado.Normalizacao;
 using RevendaApp.Web.Features.Seed;
 using RevendaApp.Web.Features.Usuarios.Cadastrar;
@@ -290,6 +291,23 @@ using (var scope = app.Services.CreateScope())
             scope.ServiceProvider.GetRequiredService<TimeProvider>());
     }
 
+    // Backfill dos tipos de despesa padrão nas empresas que já existiam antes do módulo de
+    // despesas: a semeadura só rodava na criação de empresa e no seed demo (desligado em
+    // Produção), então uma empresa antiga ficou sem os tipos e a tela /despesas inutilizável.
+    // Idempotente (não toca empresa que já tem tipo) e não-fatal, como a normalização do fiado.
+    LogsDoBootstrap.SemeandoTiposDespesaPadrao(bootstrapLogger);
+    try
+    {
+        var backfill = await SemearTiposDespesaPadraoBackfill.ExecutarAsync(
+            dbContext, CriarContextoDaEmpresa, CancellationToken.None);
+        LogsDoBootstrap.TiposDespesaPadraoSemeados(bootstrapLogger,
+            backfill.EmpresasAnalisadas, backfill.EmpresasSemeadas);
+    }
+    catch (Exception ex)
+    {
+        LogsDoBootstrap.FalhaAoSemearTiposDespesaPadrao(bootstrapLogger, ex);
+    }
+
     LogsDoBootstrap.Concluido(bootstrapLogger);
 }
 
@@ -349,4 +367,15 @@ internal static partial class LogsDoBootstrap
     [LoggerMessage(Level = LogLevel.Error,
         Message = "Falha ao normalizar a quitação de fiado legado; seguindo o bootstrap.")]
     public static partial void FalhaAoNormalizarFiadoLegado(ILogger logger, Exception excecao);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Semeando tipos de despesa padrão nas empresas existentes...")]
+    public static partial void SemeandoTiposDespesaPadrao(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Tipos de despesa padrão: {EmpresasAnalisadas} empresas analisadas, {EmpresasSemeadas} semeadas.")]
+    public static partial void TiposDespesaPadraoSemeados(ILogger logger, int empresasAnalisadas, int empresasSemeadas);
+
+    [LoggerMessage(Level = LogLevel.Error,
+        Message = "Falha ao semear os tipos de despesa padrão; seguindo o bootstrap.")]
+    public static partial void FalhaAoSemearTiposDespesaPadrao(ILogger logger, Exception excecao);
 }

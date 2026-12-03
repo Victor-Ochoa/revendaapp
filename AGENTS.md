@@ -238,7 +238,10 @@ Leia esta seção inteira antes de mexer em qualquer handler, entidade ou consul
   case-insensitive por empresa + `VinculoDespesa` = `Nenhum`/`Veiculo`/`Funcionario`/`Produto`) e
   `Despesa`. Cada empresa nasce com 10 tipos padrão (`Common/Despesas/TiposDespesaPadrao.cs`,
   semeados por `Features/Despesas/Seed/SemearTiposDespesaPadrao.cs` na criação da empresa e no
-  seed demo); tipos `Padrao` não podem ser excluídos, e nenhum tipo em uso pode.
+  seed demo). Empresas criadas **antes** do módulo de despesas são cobertas no bootstrap por
+  `Features/Despesas/Seed/SemearTiposDespesaPadraoBackfill.cs` (itera as empresas no contexto
+  central e semeia tenant-bound — idempotente, mesmo padrão de `NormalizarFiadoLegado`); tipos
+  `Padrao` não podem ser excluídos, e nenhum tipo em uso pode.
   `Despesa` tem `DataVencimento` obrigatória e `DataPagamento` opcional (nasce em aberto, é paga
   depois); `Status` (`EmAberto`/`Atrasada`/`Paga`) é **derivado** por
   `Common/StatusDespesaHelper.cs` com o "hoje" de Brasília, nunca gravado; a exclusão é lógica
