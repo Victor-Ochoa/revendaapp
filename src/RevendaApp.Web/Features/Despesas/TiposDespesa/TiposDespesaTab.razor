@@ -1,0 +1,149 @@
+@using Mediator
+@using RevendaApp.Domain.Enums
+@using RevendaApp.Web.Common.Despesas
+
+@inject ISender Sender
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+<div class="d-flex align-center mb-4">
+    <MudText Typo="Typo.body2" Color="Color.Secondary">
+        Cada tipo define se a despesa se vincula à loja, a um veículo, a um funcionário ou a um produto.
+    </MudText>
+    <MudSpacer />
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+               OnClick="AbrirNovoAsync">Novo tipo</MudButton>
+</div>
+
+@if (_tipos is null)
+{
+    <MudProgressCircular Indeterminate="true" />
+}
+else if (_tipos.Count == 0)
+{
+    <MudText>Nenhum tipo de despesa cadastrado.</MudText>
+}
+else
+{
+    <MudTable Items="_tipos" Hover="true" Dense="true">
+        <HeaderContent>
+            <MudTh>Nome</MudTh>
+            <MudTh>Vínculo</MudTh>
+            <MudTh>Status</MudTh>
+            <MudTh>Ações</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="Nome">
+                <strong>@context.Nome</strong>
+                @if (context.Padrao)
+                {
+                    <MudChip T="string" Size="Size.Small" Color="Color.Info" Class="ml-2">Padrão</MudChip>
+                }
+            </MudTd>
+            <MudTd DataLabel="Vínculo">@VinculoDespesaHelper.Rotulo(context.Vinculo)</MudTd>
+            <MudTd DataLabel="Status">
+                <MudChip T="string" Size="Size.Small" Color="@(context.Ativo ? Color.Success : Color.Default)">
+                    @(context.Ativo ? "Ativo" : "Inativo")
+                </MudChip>
+            </MudTd>
+            <MudTd DataLabel="Ações">
+                <MudTooltip Text="Editar tipo">
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small"
+                                   OnClick="@(() => AbrirEdicaoAsync(context))" />
+                </MudTooltip>
+                <MudTooltip Text="@(context.Ativo ? "Desativar" : "Ativar")">
+                    <MudIconButton Icon="@(context.Ativo ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                                   Size="Size.Small" OnClick="@(() => AlternarAsync(context))" />
+                </MudTooltip>
+                <MudTooltip Text="@(context.Padrao ? "Tipo padrão não pode ser excluído" : "Excluir tipo")">
+                    <span>
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
+                                       Disabled="@context.Padrao" OnClick="@(() => ExcluirAsync(context))" />
+                    </span>
+                </MudTooltip>
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+}
+
+@code {
+    private IReadOnlyList<TipoDespesaListItem>? _tipos;
+
+    protected override async Task OnInitializedAsync() => await CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        _tipos = await Sender.Send(new ListarTiposDespesaQuery(IncluirInativos: true));
+    }
+
+    private async Task AbrirNovoAsync()
+    {
+        var dialog = await DialogService.ShowAsync<TipoDespesaDialog>("Novo tipo de despesa", new DialogOptions
+        {
+            MaxWidth = MaxWidth.Small,
+            FullWidth = true,
+        });
+
+        if ((await dialog.Result) is { Canceled: false })
+        {
+            await CarregarAsync();
+        }
+    }
+
+    private async Task AbrirEdicaoAsync(TipoDespesaListItem tipo)
+    {
+        var parameters = new DialogParameters<TipoDespesaDialog> { { x => x.Tipo, tipo } };
+        var dialog = await DialogService.ShowAsync<TipoDespesaDialog>("Editar tipo de despesa", parameters, new DialogOptions
+        {
+            MaxWidth = MaxWidth.Small,
+            FullWidth = true,
+        });
+
+        if ((await dialog.Result) is { Canceled: false })
+        {
+            await CarregarAsync();
+        }
+    }
+
+    private async Task AlternarAsync(TipoDespesaListItem tipo)
+    {
+        try
+        {
+            await Sender.Send(new AlternarTipoDespesaCommand(tipo.Id));
+            await CarregarAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            await DialogService.ShowMessageBoxAsync("Não foi possível alterar", ex.Message);
+        }
+    }
+
+    private async Task ExcluirAsync(TipoDespesaListItem tipo)
+    {
+        var confirmado = await DialogService.ShowMessageBoxAsync(
+            "Excluir tipo de despesa",
+            $"Deseja realmente excluir o tipo \"{tipo.Nome}\"?",
+            yesText: "Excluir", cancelText: "Cancelar");
+
+        if (confirmado != true)
+        {
+            return;
+        }
+
+        try
+        {
+            var excluido = await Sender.Send(new ExcluirTipoDespesaCommand(tipo.Id));
+            if (!excluido)
+            {
+                Snackbar.Add("Este tipo é padrão ou está em uso por uma despesa e não pode ser excluído. " +
+                             "Desative-o para que não apareça em novos lançamentos.", MudBlazor.Severity.Warning);
+            }
+
+            await CarregarAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            await DialogService.ShowMessageBoxAsync("Não foi possível excluir", ex.Message);
+        }
+    }
+}

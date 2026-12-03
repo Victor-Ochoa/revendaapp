@@ -25,7 +25,14 @@ public sealed record DashboardResult(
     IReadOnlyList<TopProdutoItem> TopProdutos,
     IReadOnlyList<TopDevedorItem> TopDevedores,
     IReadOnlyList<VasilhameDashboardItem> Vasilhames,
-    IReadOnlyList<RecompraItem> Recompras);
+    IReadOnlyList<RecompraItem> Recompras,
+    decimal DespesasPagasNoPeriodo,
+    decimal DespesasEmAbertoTotal,
+    int DespesasAtrasadasQuantidade,
+    decimal DespesasAtrasadasTotal,
+    int DespesasAVencerQuantidade,
+    decimal DespesasAVencerTotal,
+    decimal LucroLiquido);
 
 /// <summary>
 /// Estado físico de um produto para o gráfico da Home: cheios em estoque (<see cref="Estoque"/>),

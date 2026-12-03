@@ -110,6 +110,24 @@
         (RegistroAuditoria.Acoes.UsuarioReativado, "Usuário reativado"),
         (RegistroAuditoria.Acoes.EntrarComo, "Entrar como"),
         (RegistroAuditoria.Acoes.ConfigEmpresaEditada, "Empresa editada (pelo admin)"),
+        (RegistroAuditoria.Acoes.DespesaRegistrada, "Despesa lançada"),
+        (RegistroAuditoria.Acoes.DespesaEditada, "Despesa editada"),
+        (RegistroAuditoria.Acoes.DespesaPaga, "Despesa paga"),
+        (RegistroAuditoria.Acoes.DespesaReaberta, "Despesa reaberta"),
+        (RegistroAuditoria.Acoes.DespesaExcluida, "Despesa excluída"),
+        (RegistroAuditoria.Acoes.VeiculoCriado, "Veículo cadastrado"),
+        (RegistroAuditoria.Acoes.VeiculoEditado, "Veículo editado"),
+        (RegistroAuditoria.Acoes.VeiculoInativado, "Veículo inativado"),
+        (RegistroAuditoria.Acoes.VeiculoReativado, "Veículo reativado"),
+        (RegistroAuditoria.Acoes.FuncionarioCriado, "Funcionário cadastrado"),
+        (RegistroAuditoria.Acoes.FuncionarioEditado, "Funcionário editado"),
+        (RegistroAuditoria.Acoes.FuncionarioInativado, "Funcionário inativado"),
+        (RegistroAuditoria.Acoes.FuncionarioReativado, "Funcionário reativado"),
+        (RegistroAuditoria.Acoes.TipoDespesaCriado, "Tipo de despesa criado"),
+        (RegistroAuditoria.Acoes.TipoDespesaEditado, "Tipo de despesa editado"),
+        (RegistroAuditoria.Acoes.TipoDespesaInativado, "Tipo de despesa inativado"),
+        (RegistroAuditoria.Acoes.TipoDespesaReativado, "Tipo de despesa reativado"),
+        (RegistroAuditoria.Acoes.TipoDespesaExcluido, "Tipo de despesa excluído"),
     ];
 
     protected override async Task OnInitializedAsync()
@@ -159,9 +177,21 @@
 
     private static Color CorDaAcao(string acao) => acao switch
     {
-        RegistroAuditoria.Acoes.EmpresaCriada or RegistroAuditoria.Acoes.UsuarioCriado => Color.Success,
-        RegistroAuditoria.Acoes.EmpresaInativada or RegistroAuditoria.Acoes.UsuarioDesativado => Color.Error,
-        RegistroAuditoria.Acoes.EmpresaReativada or RegistroAuditoria.Acoes.UsuarioReativado => Color.Info,
+        RegistroAuditoria.Acoes.EmpresaCriada or RegistroAuditoria.Acoes.UsuarioCriado
+            or RegistroAuditoria.Acoes.DespesaRegistrada or RegistroAuditoria.Acoes.DespesaPaga
+            or RegistroAuditoria.Acoes.VeiculoCriado or RegistroAuditoria.Acoes.FuncionarioCriado
+            or RegistroAuditoria.Acoes.TipoDespesaCriado => Color.Success,
+        RegistroAuditoria.Acoes.EmpresaInativada or RegistroAuditoria.Acoes.UsuarioDesativado
+            or RegistroAuditoria.Acoes.DespesaExcluida
+            or RegistroAuditoria.Acoes.VeiculoInativado
+            or RegistroAuditoria.Acoes.FuncionarioInativado
+            or RegistroAuditoria.Acoes.TipoDespesaInativado
+            or RegistroAuditoria.Acoes.TipoDespesaExcluido => Color.Error,
+        RegistroAuditoria.Acoes.EmpresaReativada or RegistroAuditoria.Acoes.UsuarioReativado
+            or RegistroAuditoria.Acoes.DespesaReaberta
+            or RegistroAuditoria.Acoes.VeiculoReativado
+            or RegistroAuditoria.Acoes.FuncionarioReativado
+            or RegistroAuditoria.Acoes.TipoDespesaReativado => Color.Info,
         RegistroAuditoria.Acoes.EntrarComo => Color.Warning,
         _ => Color.Default,
     };

@@ -1,0 +1,84 @@
+@using FluentValidation
+@using Mediator
+@using RevendaApp.Domain.Enums
+@using RevendaApp.Web.Common.Despesas
+
+@inject ISender Sender
+
+<MudDialog>
+    <DialogContent>
+        @if (!string.IsNullOrEmpty(_errorMessage))
+        {
+            <MudAlert Severity="MudBlazor.Severity.Error" Class="mb-4">@_errorMessage</MudAlert>
+        }
+
+        <MudTextField T="string" @bind-Value="_nome" Label="Nome do tipo" Variant="Variant.Outlined" Class="mb-4" />
+
+        <MudSelect T="VinculoDespesa" @bind-Value="_vinculo" Label="Vínculo" Variant="Variant.Outlined">
+            <MudSelectItem T="VinculoDespesa" Value="VinculoDespesa.Nenhum">Loja (sem vínculo)</MudSelectItem>
+            <MudSelectItem T="VinculoDespesa" Value="VinculoDespesa.Veiculo">Veículo</MudSelectItem>
+            <MudSelectItem T="VinculoDespesa" Value="VinculoDespesa.Funcionario">Funcionário</MudSelectItem>
+            <MudSelectItem T="VinculoDespesa" Value="VinculoDespesa.Produto">Produto</MudSelectItem>
+        </MudSelect>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancelar">Cancelar</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SalvarAsync" Disabled="_salvando">Salvar</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>Tipo a editar; <c>null</c> cria um novo.</summary>
+    [Parameter]
+    public TipoDespesaListItem? Tipo { get; set; }
+
+    private string? _nome;
+    private VinculoDespesa _vinculo;
+    private string? _errorMessage;
+    private bool _salvando;
+
+    protected override void OnInitialized()
+    {
+        if (Tipo is { } tipo)
+        {
+            _nome = tipo.Nome;
+            _vinculo = tipo.Vinculo;
+        }
+    }
+
+    private async Task SalvarAsync()
+    {
+        _salvando = true;
+        _errorMessage = null;
+        try
+        {
+            if (Tipo is { } tipo)
+            {
+                await Sender.Send(new EditarTipoDespesaCommand(tipo.Id, _nome ?? string.Empty, _vinculo));
+            }
+            else
+            {
+                await Sender.Send(new CriarTipoDespesaCommand(_nome ?? string.Empty, _vinculo));
+            }
+
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        catch (ValidationException ex)
+        {
+            _errorMessage = string.Join(" ", ex.Errors.Select(e => e.ErrorMessage));
+        }
+        catch (InvalidOperationException ex)
+        {
+            _errorMessage = ex.Message;
+        }
+        finally
+        {
+            _salvando = false;
+        }
+    }
+
+    private void Cancelar() => MudDialog.Cancel();
+}

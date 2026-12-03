@@ -1,0 +1,129 @@
+@using FluentValidation
+@using Mediator
+
+@inject ISender Sender
+@inject IDialogService DialogService
+
+<div class="d-flex align-center mb-4">
+    <MudText Typo="Typo.body2" Color="Color.Secondary">
+        Veículos usados como vínculo das despesas (combustível, manutenção, IPVA).
+    </MudText>
+    <MudSpacer />
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+               OnClick="AbrirNovoAsync">Novo veículo</MudButton>
+</div>
+
+@if (_veiculos is null)
+{
+    <MudProgressCircular Indeterminate="true" />
+}
+else if (_veiculos.Count == 0)
+{
+    <MudText>Nenhum veículo cadastrado.</MudText>
+}
+else
+{
+    <MudTable Items="_veiculos" Hover="true" Dense="true">
+        <HeaderContent>
+            <MudTh>Placa</MudTh>
+            <MudTh>Modelo</MudTh>
+            <MudTh>Marca</MudTh>
+            <MudTh>Ano</MudTh>
+            <MudTh>Mês do IPVA</MudTh>
+            <MudTh>Status</MudTh>
+            <MudTh>Ações</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="Placa"><strong>@context.Placa</strong></MudTd>
+            <MudTd DataLabel="Modelo">@context.Modelo</MudTd>
+            <MudTd DataLabel="Marca">@(context.Marca ?? "—")</MudTd>
+            <MudTd DataLabel="Ano">@(context.Ano?.ToString() ?? "—")</MudTd>
+            <MudTd DataLabel="Mês do IPVA">@NomeDoMes(context.MesVencimentoIpva)</MudTd>
+            <MudTd DataLabel="Status">
+                <MudChip T="string" Size="Size.Small" Color="@(context.Ativo ? Color.Success : Color.Default)">
+                    @(context.Ativo ? "Ativo" : "Inativo")
+                </MudChip>
+            </MudTd>
+            <MudTd DataLabel="Ações">
+                <MudTooltip Text="Editar veículo">
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small"
+                                   OnClick="@(() => AbrirEdicaoAsync(context))" />
+                </MudTooltip>
+                <MudTooltip Text="@(context.Ativo ? "Desativar" : "Ativar")">
+                    <MudIconButton Icon="@(context.Ativo ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                                   Size="Size.Small" OnClick="@(() => AlternarAsync(context))" />
+                </MudTooltip>
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+}
+
+@code {
+    private IReadOnlyList<VeiculoListItem>? _veiculos;
+
+    protected override async Task OnInitializedAsync() => await CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        _veiculos = await Sender.Send(new ListarVeiculosQuery(IncluirInativos: true));
+    }
+
+    private async Task AbrirNovoAsync()
+    {
+        var dialog = await DialogService.ShowAsync<VeiculoDialog>("Novo veículo", new DialogOptions
+        {
+            MaxWidth = MaxWidth.Small,
+            FullWidth = true,
+        });
+
+        if ((await dialog.Result) is { Canceled: false })
+        {
+            await CarregarAsync();
+        }
+    }
+
+    private async Task AbrirEdicaoAsync(VeiculoListItem veiculo)
+    {
+        var parameters = new DialogParameters<VeiculoDialog> { { x => x.Veiculo, veiculo } };
+        var dialog = await DialogService.ShowAsync<VeiculoDialog>("Editar veículo", parameters, new DialogOptions
+        {
+            MaxWidth = MaxWidth.Small,
+            FullWidth = true,
+        });
+
+        if ((await dialog.Result) is { Canceled: false })
+        {
+            await CarregarAsync();
+        }
+    }
+
+    private async Task AlternarAsync(VeiculoListItem veiculo)
+    {
+        try
+        {
+            await Sender.Send(new AlternarVeiculoCommand(veiculo.Id));
+            await CarregarAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            await DialogService.ShowMessageBoxAsync("Não foi possível alterar", ex.Message);
+        }
+    }
+
+    private static string NomeDoMes(int mes) => mes switch
+    {
+        1 => "Janeiro",
+        2 => "Fevereiro",
+        3 => "Março",
+        4 => "Abril",
+        5 => "Maio",
+        6 => "Junho",
+        7 => "Julho",
+        8 => "Agosto",
+        9 => "Setembro",
+        10 => "Outubro",
+        11 => "Novembro",
+        12 => "Dezembro",
+        _ => "—",
+    };
+}

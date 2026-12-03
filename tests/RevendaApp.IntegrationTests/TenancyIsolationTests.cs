@@ -6,10 +6,18 @@ using RevendaApp.IntegrationTests.TestHelpers;
 using RevendaApp.Web.Features.Clientes.Cadastrar;
 using RevendaApp.Web.Features.Clientes.Emprestimos;
 using RevendaApp.Web.Features.Clientes.Listar;
+using RevendaApp.Web.Features.Despesas.Excluir;
+using RevendaApp.Web.Features.Despesas.Funcionarios;
+using RevendaApp.Web.Features.Despesas.Lancar;
+using RevendaApp.Web.Features.Despesas.Listar;
+using RevendaApp.Web.Features.Despesas.Pagar;
+using RevendaApp.Web.Features.Despesas.TiposDespesa;
+using RevendaApp.Web.Features.Despesas.Veiculos;
 using RevendaApp.Web.Features.Estoque.Cadastrar;
 using RevendaApp.Web.Features.Estoque.Editar;
 using RevendaApp.Web.Features.Estoque.Listar;
 using RevendaApp.Web.Features.Estoque.Movimentar;
+using RevendaApp.Web.Features.Relatorios.Despesas;
 using RevendaApp.Web.Features.Usuarios.Listar;
 using RevendaApp.Web.Features.Vendas.NovaVenda;
 
@@ -365,6 +373,130 @@ public class TenancyIsolationTests(DatabaseFixture fixture) : IClassFixture<Data
         Assert.Single(await dbCentral.EmprestimosVasilhames
             .Where(e => e.ClienteId == clienteAId)
             .ToListAsync());
+    }
+
+    [Fact]
+    public async Task Despesas_e_cadastros_de_apoio_de_A_nao_vazam_para_B()
+    {
+        Guid tipoAId;
+        Guid veiculoAId;
+        Guid despesaAId;
+
+        // Empresa A cria o cadastro completo: tipo, veículo, funcionário e despesa vinculada.
+        using (var dbA = fixture.CreateDbContext(_empresaA))
+        {
+            var tenantA = new FakeTenantContext(_empresaA);
+
+            tipoAId = await new CriarTipoDespesaCommandHandler(dbA, tenantA)
+                .Handle(new CriarTipoDespesaCommand("Combustível A", VinculoDespesa.Veiculo), CancellationToken.None);
+
+            veiculoAId = await new CriarVeiculoCommandHandler(dbA, tenantA)
+                .Handle(new CriarVeiculoCommand("AAA1A11", "Fiorino", 3), CancellationToken.None);
+
+            await new CriarFuncionarioCommandHandler(dbA, tenantA)
+                .Handle(new CriarFuncionarioCommand("Funcionária da A", "Atendente"), CancellationToken.None);
+
+            despesaAId = await new RegistrarDespesaCommandHandler(dbA, tenantA)
+                .Handle(new RegistrarDespesaCommand("Gasolina da A", tipoAId, 150m,
+                    DateOnly.FromDateTime(DateTime.UtcNow), VeiculoId: veiculoAId), CancellationToken.None);
+        }
+
+        // Controle positivo: a própria empresa A enxerga tudo o que criou.
+        using (var dbA = fixture.CreateDbContext(_empresaA))
+        {
+            var tenantA = new FakeTenantContext(_empresaA);
+
+            Assert.Single(await new ListarVeiculosQueryHandler(dbA, tenantA)
+                .Handle(new ListarVeiculosQuery(IncluirInativos: true), CancellationToken.None));
+            Assert.Single(await new ListarFuncionariosQueryHandler(dbA, tenantA)
+                .Handle(new ListarFuncionariosQuery(IncluirInativos: true), CancellationToken.None));
+            Assert.Single(await new ListarTiposDespesaQueryHandler(dbA, tenantA)
+                .Handle(new ListarTiposDespesaQuery(IncluirInativos: true), CancellationToken.None));
+            Assert.Single(await new ListarDespesasQueryHandler(dbA, tenantA)
+                .Handle(new ListarDespesasQuery(new FiltroDespesas()), CancellationToken.None));
+        }
+
+        // Isolamento: a empresa B não vê nada disso.
+        using (var dbB = fixture.CreateDbContext(_empresaB))
+        {
+            var tenantB = new FakeTenantContext(_empresaB);
+
+            Assert.Empty(await new ListarVeiculosQueryHandler(dbB, tenantB)
+                .Handle(new ListarVeiculosQuery(IncluirInativos: true), CancellationToken.None));
+            Assert.Empty(await new ListarFuncionariosQueryHandler(dbB, tenantB)
+                .Handle(new ListarFuncionariosQuery(IncluirInativos: true), CancellationToken.None));
+            Assert.Empty(await new ListarTiposDespesaQueryHandler(dbB, tenantB)
+                .Handle(new ListarTiposDespesaQuery(IncluirInativos: true), CancellationToken.None));
+            Assert.Empty(await new ListarDespesasQueryHandler(dbB, tenantB)
+                .Handle(new ListarDespesasQuery(new FiltroDespesas()), CancellationToken.None));
+            var relatorioB = await new ObterRelatorioDespesasQueryHandler(dbB, tenantB)
+                .Handle(new ObterRelatorioDespesasQuery(
+                    DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-30),
+                    DateOnly.FromDateTime(DateTime.UtcNow).AddDays(30)), CancellationToken.None);
+            Assert.Empty(relatorioB.Detalhes);
+            Assert.Equal(0m, relatorioB.TotalGeral);
+
+            // Nem pagar nem excluir despesa da A pelo contexto da B: o FindAsync não a encontra.
+            Assert.False(await new PagarDespesaCommandHandler(dbB, tenantB)
+                .Handle(new PagarDespesaCommand(despesaAId, DateOnly.FromDateTime(DateTime.UtcNow)),
+                    CancellationToken.None));
+            Assert.False(await new ExcluirDespesaCommandHandler(dbB, tenantB)
+                .Handle(new ExcluirDespesaCommand(despesaAId), CancellationToken.None));
+        }
+
+        // Sanidade: a despesa da A continua em aberto e não excluída.
+        using var dbCentral = fixture.CreateDbContextCentral();
+        var persistida = await dbCentral.Despesas.SingleAsync(d => d.Id == despesaAId);
+        Assert.Null(persistida.DataPagamento);
+        Assert.Null(persistida.ExcluidaEm);
+    }
+
+    [Fact]
+    public async Task Empresa_B_nao_vincula_tipo_veiculo_ou_funcionario_de_A_ao_lancar_despesa()
+    {
+        Guid tipoAId;
+        Guid veiculoAId;
+        Guid funcionarioAId;
+        Guid tipoBId;
+
+        using (var dbA = fixture.CreateDbContext(_empresaA))
+        {
+            var tenantA = new FakeTenantContext(_empresaA);
+
+            tipoAId = await new CriarTipoDespesaCommandHandler(dbA, tenantA)
+                .Handle(new CriarTipoDespesaCommand("Combustível A", VinculoDespesa.Veiculo), CancellationToken.None);
+            veiculoAId = await new CriarVeiculoCommandHandler(dbA, tenantA)
+                .Handle(new CriarVeiculoCommand("BBB2B22", "Saveiro", 5), CancellationToken.None);
+            funcionarioAId = await new CriarFuncionarioCommandHandler(dbA, tenantA)
+                .Handle(new CriarFuncionarioCommand("Funcionário da A", "Ajudante"), CancellationToken.None);
+        }
+
+        using (var dbB = fixture.CreateDbContext(_empresaB))
+        {
+            var tenantB = new FakeTenantContext(_empresaB);
+
+            tipoBId = await new CriarTipoDespesaCommandHandler(dbB, tenantB)
+                .Handle(new CriarTipoDespesaCommand("Combustível B", VinculoDespesa.Veiculo), CancellationToken.None);
+
+            // Tipo da A: não encontrado no DbSet filtrado da B.
+            await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                await new RegistrarDespesaCommandHandler(dbB, tenantB)
+                    .Handle(new RegistrarDespesaCommand("Tentativa", tipoAId, 10m,
+                        DateOnly.FromDateTime(DateTime.UtcNow), VeiculoId: veiculoAId), CancellationToken.None));
+
+            // Tipo da B com veículo da A: a validação do FK rejeita.
+            await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                await new RegistrarDespesaCommandHandler(dbB, tenantB)
+                    .Handle(new RegistrarDespesaCommand("Tentativa", tipoBId, 10m,
+                        DateOnly.FromDateTime(DateTime.UtcNow), VeiculoId: veiculoAId), CancellationToken.None));
+
+            Assert.Empty(await dbB.Despesas.ToListAsync());
+        }
+
+        // O tipo e o funcionário da A existem (não foram apagados nem alterados pelo teste).
+        using var dbCentral = fixture.CreateDbContextCentral();
+        Assert.True(await dbCentral.TiposDespesa.AnyAsync(t => t.Id == tipoAId));
+        Assert.True(await dbCentral.Funcionarios.AnyAsync(f => f.Id == funcionarioAId));
     }
 
     [Fact]

@@ -27,7 +27,7 @@ public sealed class SetEmpresaIdInterceptor(ITenantContext? tenant) : SaveChange
 {
     private const string NomePropriedadeEmpresaId = "EmpresaId";
 
-    /// <summary>Entidades de domínio que pertencem a uma empresa (todas as 10 tabelas de domínio).</summary>
+    /// <summary>Entidades de domínio que pertencem a uma empresa (as 14 tabelas de domínio).</summary>
     private static readonly HashSet<Type> EntidadesDeDominio =
     [
         typeof(Cliente),
@@ -40,6 +40,10 @@ public sealed class SetEmpresaIdInterceptor(ITenantContext? tenant) : SaveChange
         typeof(PrecoPersonalizadoCliente),
         typeof(EmprestimoVasilhame),
         typeof(RecorrenciaCompra),
+        typeof(Veiculo),
+        typeof(Funcionario),
+        typeof(TipoDespesa),
+        typeof(Despesa),
     ];
 
     public override InterceptionResult<int> SavingChanges(

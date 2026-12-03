@@ -140,11 +140,34 @@ public sealed class ObterDashboardQueryHandler(AppDbContext db, ITenantContext t
                 x.r.QuantidadeCompras))
             .ToList();
 
+        // Despesas: o lucro líquido desconta apenas as PAGAS dentro do período do dashboard. As em
+        // aberto (atrasadas / a vencer) são informativas e não mexem no resultado.
+        var hojeBrasiliaDate = DateOnly.FromDateTime(BrasilTimeZone.ParaBrasilia(agora));
+        var despesas = await db.Despesas
+            .AsNoTracking()
+            .Where(d => d.ExcluidaEm == null)
+            .Select(d => new { d.Valor, d.DataPagamento, d.DataVencimento })
+            .ToListAsync(cancellationToken);
+
+        var despesasPagasNoPeriodo = despesas
+            .Where(d => d.DataPagamento is not null
+                        && (query.Periodo == PeriodoDashboard.Tudo
+                            || BrasilTimeZone.ParaUtc(d.DataPagamento!.Value.ToDateTime(TimeOnly.MinValue)) >= inicio))
+            .Sum(d => d.Valor);
+
+        var despesasEmAberto = despesas.Where(d => d.DataPagamento is null).ToList();
+        var despesasAtrasadas = despesasEmAberto.Where(d => d.DataVencimento < hojeBrasiliaDate).ToList();
+        var despesasAVencer = despesasEmAberto
+            .Where(d => d.DataVencimento >= hojeBrasiliaDate && d.DataVencimento <= hojeBrasiliaDate.AddDays(7))
+            .ToList();
+
+        var lucroTotal = lucroReconhecido(vendas);
+
         return new DashboardResult(
             Periodo: query.Periodo,
             VendasTotal: vendas.Sum(v => v.ValorTotal),
             VendasQuantidade: vendas.Count,
-            LucroTotal: lucroReconhecido(vendas),
+            LucroTotal: lucroTotal,
             DescontoTotal: vendas.Sum(v => v.Desconto),
             TotalDevedor: totalDevedor,
             VendasPorPeriodo: AgruparPorPeriodo(vendas, query.Periodo),
@@ -178,7 +201,14 @@ public sealed class ObterDashboardQueryHandler(AppDbContext db, ITenantContext t
             TopProdutos: topProdutos,
             TopDevedores: topDevedores,
             Vasilhames: vasilhames,
-            Recompras: listaRecompras);
+            Recompras: listaRecompras,
+            DespesasPagasNoPeriodo: despesasPagasNoPeriodo,
+            DespesasEmAbertoTotal: despesasEmAberto.Sum(d => d.Valor),
+            DespesasAtrasadasQuantidade: despesasAtrasadas.Count,
+            DespesasAtrasadasTotal: despesasAtrasadas.Sum(d => d.Valor),
+            DespesasAVencerQuantidade: despesasAVencer.Count,
+            DespesasAVencerTotal: despesasAVencer.Sum(d => d.Valor),
+            LucroLiquido: lucroTotal - despesasPagasNoPeriodo);
     }
 
     private sealed record ProdutoKey(Guid ProdutoId, string Nome);

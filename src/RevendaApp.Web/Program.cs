@@ -165,6 +165,7 @@ builder.Services.AddScoped<IUsuarioAutenticado, UsuarioAutenticado>();
 builder.Services.AddScoped<IPrincipalDoUsuario, PrincipalDoUsuario>();
 builder.Services.AddScoped<IUsuarioWriter, IdentityUsuarioWriter>();
 builder.Services.AddScoped<VendasAtualizadasNotifier>();
+builder.Services.AddScoped<DespesasAtualizadasNotifier>();
 
 // Portão único do AppDbContext scoped do circuito: o EF proíbe duas operações simultâneas no mesmo
 // contexto, e componentes diferentes consultam no próprio OnInitializedAsync (página + aba ativa).

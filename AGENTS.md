@@ -109,9 +109,10 @@ Leia esta seção inteira antes de mexer em qualquer handler, entidade ou consul
   o `HttpContext.User` da requisição (`IHttpContextAccessor`) tem **precedência** sobre o
   `AuthenticationStateProvider` do circuito Blazor (fallback) — necessário porque no prerender SSR
   o provider pode não estar no escopo. O `AppDbContext` aplica **filtro global por `EmpresaId`** em
-  **10** entidades de domínio (`Cliente`, `Produto`, `Venda`, `ItemVenda`, `Pagamento`,
+  **14** entidades de domínio (`Cliente`, `Produto`, `Venda`, `ItemVenda`, `Pagamento`,
   `MovimentacaoEstoque`, `HistoricoEstoque`, `PrecoPersonalizadoCliente`, `EmprestimoVasilhame`,
-  `RecorrenciaCompra`) e o `SetEmpresaIdInterceptor` carimba `EmpresaId` nas linhas `Added` que
+  `RecorrenciaCompra`, `Veiculo`, `Funcionario`, `TipoDespesa`, `Despesa`) e o
+  `SetEmpresaIdInterceptor` carimba `EmpresaId` nas linhas `Added` que
   ainda estejam com `Guid.Empty`. **Não** são filtradas: `Empresas`, as tabelas do Identity,
   `RegistrosAuditoria` (global, ver auditoria abaixo) e `DataProtectionKeys` (global por natureza:
   as chaves de criptografia valem para o processo inteiro, não para um tenant). A lista é
@@ -162,6 +163,11 @@ Leia esta seção inteira antes de mexer em qualquer handler, entidade ou consul
   consulta sem filtro (`Features/Central/Auditoria`). As ações da central gravam
   `Origem = RegistroAuditoria.Origens.Central` e as da empresa `Origens.App`. As ações auditadas
   estão em `RegistroAuditoria.Acoes`.
+  O **módulo de despesas audita tudo** que muda dinheiro ou cadastro: `DespesaRegistrada` (inclui a
+  despesa criada pelo atalho da movimentação de estoque), `DespesaEditada` (detalhes com
+  "antes → depois"; sem alteração real não grava), `DespesaPaga`, `DespesaReaberta`, `DespesaExcluida`
+  e as ações de veículo/funcionário/tipo. Os textos vêm de `Common/Despesas/DescritorDespesa` e
+  `DescritorCadastro`; a foto do funcionário nunca entra no detalhe (só "com foto").
 - **Testes de integração e tenant.** `DatabaseFixture.CreateDbContext()` é **tenant-bound**: devolve
   um contexto filtrado pela empresa padrão dos testes (`TenantIntegracao.EmpresaId`) com o
   interceptor apontando para ela. `CreateDbContextCentral()` é modo central e serve **só** para
@@ -224,6 +230,33 @@ Leia esta seção inteira antes de mexer em qualquer handler, entidade ou consul
   regras de preço. A exclusão é **lógica** (`ExcluidaEm`) com estorno. Ambos chamam
   `ReversaoVendaHelper` e `RecorrenciaCompraAprendizado`, e disparam o `VendasAtualizadasNotifier`.
   Toda a tela vive na aba **Vendas** de `/configuracoes`.
+- **Despesas** (`Features/Despesas`, rota `/despesas`, política `ApenasEmpresa`): gestão de contas,
+  combustível, manutenção, vales etc. Quatro entidades de apoio, todas com filtro global por
+  `EmpresaId`: `Veiculo` (placa única por empresa, mês de vencimento do IPVA), `Funcionario` (nome,
+  cargo, foto em data-uri, vínculo **opcional** a um `ApplicationUser` da mesma empresa — o
+  Identity não é filtrado, então a checagem é manual no handler), `TipoDespesa` (nome único
+  case-insensitive por empresa + `VinculoDespesa` = `Nenhum`/`Veiculo`/`Funcionario`/`Produto`) e
+  `Despesa`. Cada empresa nasce com 10 tipos padrão (`Common/Despesas/TiposDespesaPadrao.cs`,
+  semeados por `Features/Despesas/Seed/SemearTiposDespesaPadrao.cs` na criação da empresa e no
+  seed demo); tipos `Padrao` não podem ser excluídos, e nenhum tipo em uso pode.
+  `Despesa` tem `DataVencimento` obrigatória e `DataPagamento` opcional (nasce em aberto, é paga
+  depois); `Status` (`EmAberto`/`Atrasada`/`Paga`) é **derivado** por
+  `Common/StatusDespesaHelper.cs` com o "hoje" de Brasília, nunca gravado; a exclusão é lógica
+  (`ExcluidaEm`). O vínculo do tipo define **exatamente um** FK preenchido
+  (`Common/Despesas/VinculoDespesaHelper.cs`), e cada FK informado é validado contra o DbSet
+  filtrado — id de outra empresa falha como "não encontrado".
+  O atalho da **movimentação de estoque** (`RegistrarMovimentacaoEstoqueCommand` com
+  `ValorDespesa`) cria a despesa no **mesmo `SaveChanges`** da entrada de estoque: `DespesaPagaNoAto`
+  = `true` exige um tipo com vínculo `Produto`; `false` exige `DataVencimentoDespesa`.
+  **Lucro líquido** = lucro de vendas reconhecido − despesas **pagas** (`DataPagamento`) no
+  período — despesa em aberto não reduz o lucro, nem na Home nem no relatório
+  (`/relatorios/despesas`). O relatório aceita período livre + tipo, veículo, funcionário, produto,
+  quem lançou e status; paga entra pela data de pagamento, aberta/atrasada pela de vencimento.
+  Os cadastros de veículo, funcionário e tipo vivem nas abas de `/configuracoes`
+  (`VeiculosTab`/`FuncionariosTab`/`TiposDespesaTab`), na ordem Minha Empresa → Veículos →
+  Funcionários → Tipos de Despesa → Usuários → Vendas (pinada por `ConfiguracoesAbasTests`).
+  Mutação de despesa e dos cadastros de apoio exige `RequerAdminAsync()` no handler; na UI os
+  botões ficam visíveis e desabilitados para não-admin.
 
 ## Helpers compartilhados (`RevendaApp.Web/Common`)
 
@@ -247,6 +280,10 @@ Antes de reimplementar, verifique se já existe:
 | `CorPrimaria` (`Features/ConfiguracaoEmpresa`) | Conversão `MudColor` ↔ hex `#RGB`/`#RRGGBB` que o validador aceita; `EhHexValido` responde "isto é hex?" (o validador trata cor vazia como opcional) |
 | `AddPipelineBehaviors()` (`Common/Behaviors`) | Registro único dos `IPipelineBehavior` técnicos, na ordem que define o pipeline — chamado por `Program.cs` e pelo teste de ordem |
 | `SemaforoDoCircuito` / `SerializacaoDbContextBehavior` (`Common/Behaviors`) | Portão único do `AppDbContext` do circuito: serializa todo `Send` para que dois componentes nunca usem o contexto ao mesmo tempo (reentrante via `AsyncLocal`) |
+| `StatusDespesaHelper` | `Calcular(dataPagamento, dataVencimento, hoje)` — `Paga`/`Atrasada`/`EmAberto`, sempre derivado |
+| `VinculoDespesaHelper` (`Common/Despesas`) | Compatibilidade tipo × FKs (exatamente um vínculo) e rótulo pt-BR do vínculo |
+| `TiposDespesaPadrao` / `SemearTiposDespesaPadrao` (`Common/Despesas`, `Features/Despesas/Seed`) | Os 10 tipos semeados por empresa e a rotina idempotente que os cria (recebe o `empresaId` — roda sem tenant na criação da empresa) |
+| `DespesasAtualizadasNotifier` | Mesmo padrão de `VendasAtualizadasNotifier`, para a Home e `/despesas` se atualizarem sem reload |
 
 ## Refresh de telas em tempo real (Blazor Server)
 Telas que exibem dados de vendas (ex.: Dashboard) reagem a mudanças sem recarregar a página
@@ -386,7 +423,7 @@ Este projeto é desenvolvido com TDD. Para qualquer novo caso de uso/handler:
 - **Não** voltar o `AppDbContext` para `AddNpgsqlDbContext` (pooling) nem transformar `_empresaId`
   em campo `readonly` — ver os dois gotchas em "Multi-empresa". Ambos causam vazamento entre
   empresas.
-- **Não** gravar entidade de domínio (as 10 filtradas) sem empresa selecionada, nem ler
+- **Não** gravar entidade de domínio (as 14 filtradas) sem empresa selecionada, nem ler
   `RegistrosAuditoria` sem filtro por `EmpresaId` fora da central. Toda entidade de domínio nova
   precisa de `EmpresaId` + filtro global + entrada no interceptor + atualização de
   `FiltrosGlobaisTests`.

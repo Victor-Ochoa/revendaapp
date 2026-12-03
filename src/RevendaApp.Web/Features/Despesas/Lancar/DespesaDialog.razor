@@ -1,0 +1,190 @@
+@using FluentValidation
+@using Mediator
+@using RevendaApp.Domain.Enums
+@using RevendaApp.Web.Common
+@using RevendaApp.Web.Features.Despesas.Funcionarios
+@using RevendaApp.Web.Features.Despesas.Listar
+@using RevendaApp.Web.Features.Despesas.TiposDespesa
+@using RevendaApp.Web.Features.Despesas.Veiculos
+@using RevendaApp.Web.Features.Estoque.Listar
+
+@inject ISender Sender
+
+<MudDialog>
+    <DialogContent>
+        @if (!string.IsNullOrEmpty(_errorMessage))
+        {
+            <MudAlert Severity="MudBlazor.Severity.Error" Class="mb-4">@_errorMessage</MudAlert>
+        }
+
+        <MudSelect T="Guid" @bind-Value="_tipoId" Label="Tipo de despesa" Variant="Variant.Outlined" Class="mb-4"
+                   @bind-Value:after="TipoAlteradoAsync">
+            @foreach (var tipo in _tipos)
+            {
+                <MudSelectItem T="Guid" Value="@tipo.Id">@tipo.Nome</MudSelectItem>
+            }
+        </MudSelect>
+
+        <MudTextField T="string" @bind-Value="_descricao" Label="Descrição" Variant="Variant.Outlined" Class="mb-4" />
+
+        <MudNumericField T="decimal?" @bind-Value="_valor" Label="Valor (R$)" Variant="Variant.Outlined" Class="mb-4"
+                         Min="0.01m" Format="F2" Culture="@System.Globalization.CultureInfo.GetCultureInfo("pt-BR")" />
+
+        <MudDatePicker @bind-Date="_vencimento" Label="Vencimento" Variant="Variant.Outlined" Class="mb-4" />
+
+        @* Pagamento tem ação própria (Pagar/Reabrir na listagem); ao editar, não é reeditado aqui. *@
+        @if (Despesa is null)
+        {
+            <MudCheckBox T="bool" @bind-Value="_paga" Label="Já está paga" Color="Color.Primary" Class="mb-4" />
+            @if (_paga)
+            {
+                <MudDatePicker @bind-Date="_dataPagamento" Label="Data do pagamento" Variant="Variant.Outlined" Class="mb-4" />
+            }
+        }
+
+        @if (_vinculo == VinculoDespesa.Veiculo)
+        {
+            <MudSelect T="Guid?" @bind-Value="_veiculoId" Label="Veículo" Variant="Variant.Outlined" Class="mb-4" Clearable="true">
+                @foreach (var v in _veiculos)
+                {
+                    <MudSelectItem T="Guid?" Value="@((Guid?)v.Id)">@v.Placa — @v.Modelo</MudSelectItem>
+                }
+            </MudSelect>
+        }
+        else if (_vinculo == VinculoDespesa.Funcionario)
+        {
+            <MudSelect T="Guid?" @bind-Value="_funcionarioId" Label="Funcionário" Variant="Variant.Outlined" Class="mb-4" Clearable="true">
+                @foreach (var f in _funcionarios)
+                {
+                    <MudSelectItem T="Guid?" Value="@((Guid?)f.Id)">@f.Nome</MudSelectItem>
+                }
+            </MudSelect>
+        }
+        else if (_vinculo == VinculoDespesa.Produto)
+        {
+            <MudSelect T="Guid?" @bind-Value="_produtoId" Label="Produto" Variant="Variant.Outlined" Class="mb-4" Clearable="true">
+                @foreach (var p in _produtos)
+                {
+                    <MudSelectItem T="Guid?" Value="@((Guid?)p.Id)">@p.Nome</MudSelectItem>
+                }
+            </MudSelect>
+        }
+
+        <MudTextField T="string" @bind-Value="_observacao" Label="Observação (opcional)" Variant="Variant.Outlined" Lines="2" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancelar">Cancelar</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SalvarAsync" Disabled="_salvando">Salvar</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>Despesa a editar; <c>null</c> cria uma nova.</summary>
+    [Parameter]
+    public DespesaListItem? Despesa { get; set; }
+
+    private IReadOnlyList<TipoDespesaListItem> _tipos = [];
+    private IReadOnlyList<VeiculoListItem> _veiculos = [];
+    private IReadOnlyList<FuncionarioListItem> _funcionarios = [];
+    private IReadOnlyList<ProdutoListItem> _produtos = [];
+
+    private Guid _tipoId;
+    private VinculoDespesa _vinculo;
+    private string? _descricao;
+    private decimal? _valor;
+    private DateTime? _vencimento;
+    private bool _paga;
+    private DateTime? _dataPagamento;
+    private Guid? _veiculoId;
+    private Guid? _funcionarioId;
+    private Guid? _produtoId;
+    private string? _observacao;
+
+    private string? _errorMessage;
+    private bool _salvando;
+
+    /// <summary>
+    /// "Hoje" é o dia civil de Brasília, não o do servidor: em container UTC, depois das 21h daqui
+    /// o <c>DateTime.Today</c> já é amanhã — e a despesa seria lançada/paga com a data errada.
+    /// </summary>
+    private static DateTime HojeBrasilia() => BrasilTimeZone.ParaBrasilia(DateTime.UtcNow);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _tipos = await Sender.Send(new ListarTiposDespesaQuery());
+        _veiculos = await Sender.Send(new ListarVeiculosQuery());
+        _funcionarios = await Sender.Send(new ListarFuncionariosQuery());
+        _produtos = await Sender.Send(new ListarProdutosQuery(IncluirInativos: false));
+        _vencimento = HojeBrasilia();
+        _dataPagamento = HojeBrasilia();
+
+        if (Despesa is { } despesa)
+        {
+            _tipoId = despesa.TipoDespesaId;
+            _vinculo = despesa.Vinculo;
+            _descricao = despesa.Descricao;
+            _valor = despesa.Valor;
+            _vencimento = despesa.DataVencimento.ToDateTime(TimeOnly.MinValue);
+            _veiculoId = despesa.VeiculoId;
+            _funcionarioId = despesa.FuncionarioId;
+            _produtoId = despesa.ProdutoId;
+            _observacao = despesa.Observacao;
+        }
+        else if (_tipos.Count > 0)
+        {
+            _tipoId = _tipos[0].Id;
+            _vinculo = _tipos[0].Vinculo;
+        }
+    }
+
+    private void TipoAlteradoAsync()
+    {
+        _vinculo = _tipos.FirstOrDefault(t => t.Id == _tipoId)?.Vinculo ?? VinculoDespesa.Nenhum;
+        _veiculoId = null;
+        _funcionarioId = null;
+        _produtoId = null;
+    }
+
+    private async Task SalvarAsync()
+    {
+        _salvando = true;
+        _errorMessage = null;
+        try
+        {
+            var dataVencimento = DateOnly.FromDateTime(_vencimento ?? HojeBrasilia());
+
+            if (Despesa is { } despesa)
+            {
+                await Sender.Send(new EditarDespesaCommand(
+                    despesa.Id, _descricao ?? string.Empty, _tipoId, _valor ?? 0m, dataVencimento,
+                    _veiculoId, _funcionarioId, _produtoId, _observacao));
+            }
+            else
+            {
+                var dataPagamento = _paga ? DateOnly.FromDateTime(_dataPagamento ?? HojeBrasilia()) : (DateOnly?)null;
+                await Sender.Send(new RegistrarDespesaCommand(
+                    _descricao ?? string.Empty, _tipoId, _valor ?? 0m, dataVencimento, dataPagamento,
+                    _veiculoId, _funcionarioId, _produtoId, _observacao));
+            }
+
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        catch (ValidationException ex)
+        {
+            _errorMessage = string.Join(" ", ex.Errors.Select(e => e.ErrorMessage));
+        }
+        catch (InvalidOperationException ex)
+        {
+            _errorMessage = ex.Message;
+        }
+        finally
+        {
+            _salvando = false;
+        }
+    }
+
+    private void Cancelar() => MudDialog.Cancel();
+}

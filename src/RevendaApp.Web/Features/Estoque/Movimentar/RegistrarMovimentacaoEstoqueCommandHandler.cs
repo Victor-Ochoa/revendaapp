@@ -1,6 +1,7 @@
 using Mediator;
 
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.EntityFrameworkCore;
 
 using RevendaApp.Domain.Entities;
 using RevendaApp.Domain.Enums;
@@ -8,6 +9,7 @@ using RevendaApp.Infrastructure;
 using RevendaApp.Infrastructure.Tenancy;
 using RevendaApp.Web.Common;
 using RevendaApp.Web.Common.Authorization;
+using RevendaApp.Web.Common.Despesas;
 
 namespace RevendaApp.Web.Features.Estoque.Movimentar;
 
@@ -18,7 +20,7 @@ public sealed class RegistrarMovimentacaoEstoqueCommandHandler(AppDbContext db, 
     public async ValueTask<bool> Handle(RegistrarMovimentacaoEstoqueCommand command, CancellationToken cancellationToken)
     {
         // Exige empresa selecionada (o produto é localizado pelo filtro global do tenant).
-        _ = tenant.EmpresaIdRequerida("movimentar estoque");
+        var empresaId = tenant.EmpresaIdRequerida("movimentar estoque");
 
         // Operação restrita a administradores (ver explicação em CadastrarProdutoCommandHandler).
         if (usuarioAutenticado is not null)
@@ -30,6 +32,16 @@ public sealed class RegistrarMovimentacaoEstoqueCommandHandler(AppDbContext db, 
         if (produto is null)
         {
             return false;
+        }
+
+        // Toda validação da despesa do atalho roda ANTES de mexer no produto: o AppDbContext é
+        // scoped ao circuito, o diálogo continua aberto depois do erro e a entidade rastreada
+        // levaria a mutação adiante no próximo save (entrada gravada duas vezes com uma única
+        // movimentação). Falhar aqui deixa o produto intocado.
+        (Despesa Despesa, TipoDespesa Tipo)? despesaDaCompra = null;
+        if (command.ValorDespesa is { } valorDespesa)
+        {
+            despesaDaCompra = await CriarDespesaDaCompraAsync(command, produto, valorDespesa, cancellationToken);
         }
 
         // Produto com controle de vasilhame: a entrada (compra) exige entrega de vazios ao fornecedor.
@@ -81,6 +93,31 @@ public sealed class RegistrarMovimentacaoEstoqueCommandHandler(AppDbContext db, 
                     ? OrigemMovimentacaoEstoque.Compra
                     : OrigemMovimentacaoEstoque.Manual;
 
+        // Atalho "lançar despesa": a despesa de compra (validada acima, antes de qualquer mutação)
+        // nasce no MESMO SaveChanges da movimentação. Ou as duas linhas entram, ou nenhuma — nunca
+        // estoque sem despesa nem o inverso.
+        if (despesaDaCompra is { } par)
+        {
+            var (despesa, tipoDaDespesa) = par;
+            db.Despesas.Add(despesa);
+
+            // A despesa criada pelo atalho é dado da empresa: audita no MESMO SaveChanges, com
+            // EmpresaId explícito (a tabela de auditoria é global, sem interceptor).
+            var (usuarioDaDespesa, usuarioIdDaDespesa) =
+                await UsuarioAtual.ObterAsync(authStateProvider, db, cancellationToken);
+
+            db.RegistrosAuditoria.Add(new RegistroAuditoria(
+                empresaId,
+                usuarioIdDaDespesa,
+                usuarioDaDespesa,
+                RegistroAuditoria.Acoes.DespesaRegistrada,
+                $"{DescritorDespesa.Resumo(despesa)} | tipo {tipoDaDespesa.Nome}"
+                    + (despesa.DataPagamento is { } pagamento
+                        ? $" | paga em {DescritorDespesa.Data(pagamento)}"
+                        : $" | vence {DescritorDespesa.Data(despesa.DataVencimento)}"),
+                RegistroAuditoria.Origens.App));
+        }
+
         var movimentacao = new MovimentacaoEstoque(command.ProdutoId, command.Tipo, command.Quantidade, command.Motivo, origem: origem);
         db.MovimentacoesEstoque.Add(movimentacao);
 
@@ -128,5 +165,55 @@ public sealed class RegistrarMovimentacaoEstoqueCommandHandler(AppDbContext db, 
         await db.SaveChangesAsync(cancellationToken);
 
         return true;
+    }
+
+    /// <summary>
+    /// Cria a despesa de compra de estoque a partir da entrada. Valida que é entrada, que há um tipo
+    /// de despesa de vínculo Produto ativo e, quando em aberto, que o vencimento foi informado.
+    /// </summary>
+    private async Task<(Despesa Despesa, TipoDespesa Tipo)> CriarDespesaDaCompraAsync(
+        RegistrarMovimentacaoEstoqueCommand command, Produto produto, decimal valor,
+        CancellationToken cancellationToken)
+    {
+        if (command.Tipo != TipoMovimentacaoEstoque.Entrada)
+        {
+            throw new InvalidOperationException("Só é possível lançar despesa em entrada de estoque.");
+        }
+
+        if (valor <= 0m)
+        {
+            throw new InvalidOperationException("O valor da despesa deve ser maior que zero.");
+        }
+
+        var tipo = await db.TiposDespesa
+            .FirstOrDefaultAsync(t => t.Vinculo == VinculoDespesa.Produto && t.Ativo, cancellationToken);
+
+        if (tipo is null)
+        {
+            throw new InvalidOperationException(
+                "Crie um tipo de despesa de compra de estoque (vínculo Produto) antes de lançar a despesa.");
+        }
+
+        var hoje = DateOnly.FromDateTime(BrasilTimeZone.ParaBrasilia(DateTime.UtcNow));
+
+        if (!command.DespesaPagaNoAto && command.DataVencimentoDespesa is null)
+        {
+            throw new InvalidOperationException("Informe o vencimento da despesa.");
+        }
+
+        var (usuario, usuarioId) = await UsuarioAtual.ObterAsync(authStateProvider, db, cancellationToken);
+
+        var despesa = new Despesa(
+            $"Compra de {command.Quantidade} {produto.Nome}",
+            tipo.Id,
+            valor,
+            command.DataVencimentoDespesa ?? hoje,
+            command.DespesaPagaNoAto ? hoje : null,
+            produtoId: produto.Id,
+            quemLancouUsuarioId: usuarioId,
+            quemLancouNome: usuario,
+            observacao: command.Motivo);
+
+        return (despesa, tipo);
     }
 }

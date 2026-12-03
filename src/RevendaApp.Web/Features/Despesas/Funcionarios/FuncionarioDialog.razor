@@ -1,0 +1,138 @@
+@using FluentValidation
+@using Mediator
+@using RevendaApp.Web.Features.Usuarios.Listar
+
+@inject ISender Sender
+
+<MudDialog>
+    <DialogContent>
+        @if (!string.IsNullOrEmpty(_errorMessage))
+        {
+            <MudAlert Severity="MudBlazor.Severity.Error" Class="mb-4">@_errorMessage</MudAlert>
+        }
+
+        <MudTextField T="string" @bind-Value="_nome" Label="Nome" Variant="Variant.Outlined" Class="mb-4" />
+        <MudTextField T="string" @bind-Value="_cargo" Label="Cargo" Variant="Variant.Outlined" Class="mb-4" />
+        <MudTextField T="string" @bind-Value="_descricao" Label="Descrição (opcional)" Variant="Variant.Outlined" Lines="2" Class="mb-4" />
+
+        <div class="d-flex align-center gap-2 mb-2">
+            <InputFile OnChange="CarregarFotoAsync" accept="image/*" />
+            @if (!string.IsNullOrEmpty(_foto))
+            {
+                <img src="@_foto" alt="Foto do funcionário" style="height:48px;max-width:48px;object-fit:cover;border-radius:50%;" />
+                <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
+                               OnClick="RemoverFoto" />
+            }
+        </div>
+        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-4">Foto PNG/JPG, até 500KB.</MudText>
+
+        <MudSelect T="Guid?" @bind-Value="_usuarioId" Label="Usuário do sistema (opcional)"
+                   Variant="Variant.Outlined" Clearable="true">
+            @foreach (var usuario in _usuarios)
+            {
+                <MudSelectItem T="Guid?" Value="@((Guid?)usuario.Id)">
+                    @(usuario.Nome ?? usuario.Email) — @usuario.Email
+                </MudSelectItem>
+            }
+        </MudSelect>
+        <MudText Typo="Typo.caption" Color="Color.Secondary">
+            Vincula o funcionário a um login existente desta empresa.
+        </MudText>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancelar">Cancelar</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SalvarAsync" Disabled="_salvando">Salvar</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private const int TamanhoMaximoFotoBytes = 700_000;
+
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>Funcionário a editar; <c>null</c> cria um novo.</summary>
+    [Parameter]
+    public FuncionarioListItem? Funcionario { get; set; }
+
+    private IReadOnlyList<UsuarioListItem> _usuarios = [];
+
+    private string? _nome;
+    private string? _cargo;
+    private string? _descricao;
+    private string? _foto;
+    private Guid? _usuarioId;
+    private string? _errorMessage;
+    private bool _salvando;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _usuarios = await Sender.Send(new ListarUsuariosQuery());
+
+        if (Funcionario is { } funcionario)
+        {
+            _nome = funcionario.Nome;
+            _cargo = funcionario.Cargo;
+            _descricao = funcionario.Descricao;
+            _foto = funcionario.Foto;
+            _usuarioId = funcionario.UsuarioId;
+        }
+    }
+
+    /// <summary>
+    /// Lê a imagem e converte para data-uri base64 (mesmo padrão do logo em
+    /// <c>ConfigEmpresaTab.razor</c>). O limite também é validado no servidor.
+    /// </summary>
+    private async Task CarregarFotoAsync(InputFileChangeEventArgs e)
+    {
+        var arquivo = e.File;
+        if (arquivo.Size > TamanhoMaximoFotoBytes)
+        {
+            _errorMessage = "A foto deve ter no máximo 500KB.";
+            return;
+        }
+
+        using var stream = arquivo.OpenReadStream(TamanhoMaximoFotoBytes);
+        using var memoria = new MemoryStream();
+        await stream.CopyToAsync(memoria);
+
+        _foto = $"data:{arquivo.ContentType};base64,{Convert.ToBase64String(memoria.ToArray())}";
+    }
+
+    private void RemoverFoto() => _foto = null;
+
+    private async Task SalvarAsync()
+    {
+        _salvando = true;
+        _errorMessage = null;
+        try
+        {
+            if (Funcionario is { } funcionario)
+            {
+                await Sender.Send(new EditarFuncionarioCommand(
+                    funcionario.Id, _nome ?? string.Empty, _cargo ?? string.Empty, _descricao, _foto, _usuarioId));
+            }
+            else
+            {
+                await Sender.Send(new CriarFuncionarioCommand(
+                    _nome ?? string.Empty, _cargo ?? string.Empty, _descricao, _foto, _usuarioId));
+            }
+
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        catch (ValidationException ex)
+        {
+            _errorMessage = string.Join(" ", ex.Errors.Select(e => e.ErrorMessage));
+        }
+        catch (InvalidOperationException ex)
+        {
+            _errorMessage = ex.Message;
+        }
+        finally
+        {
+            _salvando = false;
+        }
+    }
+
+    private void Cancelar() => MudDialog.Cancel();
+}

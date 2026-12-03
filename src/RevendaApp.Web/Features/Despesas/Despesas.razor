@@ -1,0 +1,273 @@
+@page "/despesas"
+@attribute [Authorize(Policy = RevendaApp.Web.Common.Authorization.Politicas.ApenasEmpresa)]
+@rendermode InteractiveServer
+
+@using RevendaApp.Domain.Enums
+@using RevendaApp.Web.Common
+@using RevendaApp.Web.Common.Authorization
+@using RevendaApp.Web.Features.Despesas.Excluir
+@using RevendaApp.Web.Features.Despesas.Lancar
+@using RevendaApp.Web.Features.Despesas.Listar
+@using RevendaApp.Web.Features.Despesas.Pagar
+@using RevendaApp.Web.Features.Despesas.TiposDespesa
+@using Mediator
+
+@inject ISender Sender
+@inject IDialogService DialogService
+@inject IUsuarioAutenticado UsuarioAutenticado
+@inject DespesasAtualizadasNotifier DespesasNotifier
+@inject IdentidadeEmpresaService Identidade
+
+<PageTitle>@Identidade.Titulo("Despesas")</PageTitle>
+
+<div class="d-flex align-center mb-4">
+    <MudText Typo="Typo.h4">Despesas</MudText>
+    <MudSpacer />
+    <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Assessment" Href="/relatorios/despesas" Class="mr-2">
+        Relatório
+    </MudButton>
+    <MudTooltip Text="Apenas administradores" Disabled="_ehAdministrador">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AbrirNovaAsync" Disabled="!_ehAdministrador">
+            Nova despesa
+        </MudButton>
+    </MudTooltip>
+</div>
+
+@if (_resumo is not null)
+{
+    <MudGrid Class="mb-4">
+        <MudItem xs="12" sm="4">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Em aberto</MudText>
+                <MudText Typo="Typo.h5">@_resumo.EmAberto.ToString("C")</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="4">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Atrasadas</MudText>
+                <MudText Typo="Typo.h5" Color="@(_resumo.Atrasadas > 0 ? Color.Error : Color.Default)">@_resumo.Atrasadas.ToString("C")</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="4">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Pagas no período</MudText>
+                <MudText Typo="Typo.h5">@_resumo.Pagas.ToString("C")</MudText>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}
+
+<MudPaper Class="pa-4 mb-4">
+    <div class="d-flex flex-wrap align-center gap-4">
+        <MudSelect T="StatusDespesa?" @bind-Value="_status" @bind-Value:after="FiltroAlteradoAsync" Label="Status" Variant="Variant.Outlined" Dense="true" Clearable="true" Style="max-width: 180px;" >
+            <MudSelectItem T="StatusDespesa?" Value="@((StatusDespesa?)StatusDespesa.EmAberto)">Em aberto</MudSelectItem>
+            <MudSelectItem T="StatusDespesa?" Value="@((StatusDespesa?)StatusDespesa.Atrasada)">Atrasada</MudSelectItem>
+            <MudSelectItem T="StatusDespesa?" Value="@((StatusDespesa?)StatusDespesa.Paga)">Paga</MudSelectItem>
+        </MudSelect>
+        <MudSelect T="Guid?" @bind-Value="_tipoId" @bind-Value:after="FiltroAlteradoAsync" Label="Tipo" Variant="Variant.Outlined" Dense="true" Clearable="true" Style="max-width: 220px;" >
+            @foreach (var tipo in _tipos)
+            {
+                <MudSelectItem T="Guid?" Value="@((Guid?)tipo.Id)">@tipo.Nome</MudSelectItem>
+            }
+        </MudSelect>
+        <MudDatePicker @bind-Date="_de" @bind-Date:after="FiltroAlteradoAsync" Label="De" Variant="Variant.Outlined" Style="max-width: 170px;" />
+        <MudDatePicker @bind-Date="_ate" @bind-Date:after="FiltroAlteradoAsync" Label="Até" Variant="Variant.Outlined" Style="max-width: 170px;" />
+        <MudButton Variant="Variant.Text" OnClick="LimparFiltrosAsync">Limpar</MudButton>
+    </div>
+    <MudText Typo="Typo.caption" Color="Color.Secondary">
+        Período por data de pagamento; contas em aberto e atrasadas entram pela data de vencimento.
+    </MudText>
+</MudPaper>
+
+@if (_despesas is null)
+{
+    <MudProgressCircular Indeterminate="true" />
+}
+else if (_despesas.Count == 0)
+{
+    <MudText>Nenhuma despesa encontrada.</MudText>
+}
+else
+{
+    <MudTable Items="_despesas" Hover="true" Dense="true">
+        <HeaderContent>
+            <MudTh>Descrição</MudTh>
+            <MudTh>Tipo</MudTh>
+            <MudTh>Vínculo</MudTh>
+            <MudTh>Vencimento</MudTh>
+            <MudTh>Pagamento</MudTh>
+            <MudTh>Quem lançou</MudTh>
+            <MudTh>Status</MudTh>
+            <MudTh Style="text-align:right">Valor</MudTh>
+            <MudTh>Ações</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="Descrição">@context.Descricao</MudTd>
+            <MudTd DataLabel="Tipo">@context.TipoNome</MudTd>
+            <MudTd DataLabel="Vínculo">@(context.VinculoDescricao ?? "Loja")</MudTd>
+            <MudTd DataLabel="Vencimento">@context.DataVencimento.ToString("dd/MM/yyyy")</MudTd>
+            <MudTd DataLabel="Pagamento">@(context.DataPagamento?.ToString("dd/MM/yyyy") ?? "—")</MudTd>
+            <MudTd DataLabel="Quem lançou">@context.QuemLancouNome</MudTd>
+            <MudTd DataLabel="Status">
+                <MudChip T="string" Size="Size.Small" Color="@CorStatus(context.Status)">@RotuloStatus(context.Status)</MudChip>
+            </MudTd>
+            <MudTd DataLabel="Valor" Style="text-align:right">@context.Valor.ToString("C")</MudTd>
+            <MudTd DataLabel="Ações">
+                <MudTooltip Text="Apenas administradores" Disabled="_ehAdministrador">
+                    <MudButton Variant="Variant.Text" OnClick="@(() => AbrirEdicaoAsync(context))" Disabled="!_ehAdministrador">Editar</MudButton>
+                </MudTooltip>
+                @if (!context.DataPagamento.HasValue)
+                {
+                    <MudTooltip Text="Apenas administradores" Disabled="_ehAdministrador">
+                        <MudButton Variant="Variant.Text" Color="Color.Success" OnClick="@(() => AbrirPagamentoAsync(context))" Disabled="!_ehAdministrador">Pagar</MudButton>
+                    </MudTooltip>
+                }
+                else
+                {
+                    <MudTooltip Text="Apenas administradores" Disabled="_ehAdministrador">
+                        <MudButton Variant="Variant.Text" OnClick="@(() => ReabrirAsync(context))" Disabled="!_ehAdministrador">Reabrir</MudButton>
+                    </MudTooltip>
+                }
+                <MudTooltip Text="Apenas administradores" Disabled="_ehAdministrador">
+                    <MudButton Variant="Variant.Text" Color="Color.Error" OnClick="@(() => ExcluirAsync(context))" Disabled="!_ehAdministrador">Excluir</MudButton>
+                </MudTooltip>
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+}
+
+@code {
+    private IReadOnlyList<DespesaListItem>? _despesas;
+    private ResumoDespesas? _resumo;
+    private IReadOnlyList<TipoDespesaListItem> _tipos = [];
+    private bool _ehAdministrador;
+
+    private StatusDespesa? _status;
+    private Guid? _tipoId;
+
+    // Período abre no mês corrente (spec 7.1): "Limpar" volta a este padrão, não ao histórico todo.
+    private DateTime? _de;
+    private DateTime? _ate;
+
+    protected override async Task OnInitializedAsync()
+    {
+        DefinirMesAtual();
+        _ehAdministrador = await UsuarioAutenticado.EhAdministradorAsync();
+        _tipos = await Sender.Send(new ListarTiposDespesaQuery());
+        await CarregarAsync();
+    }
+
+    private void DefinirMesAtual()
+    {
+        var hoje = BrasilTimeZone.ParaBrasilia(DateTime.UtcNow);
+        _de = new DateTime(hoje.Year, hoje.Month, 1);
+        _ate = _de.Value.AddMonths(1).AddDays(-1);
+    }
+
+    private FiltroDespesas MontarFiltro() => new(
+        Status: _status,
+        TipoDespesaId: _tipoId,
+        De: _de is { } de ? DateOnly.FromDateTime(de) : null,
+        Ate: _ate is { } ate ? DateOnly.FromDateTime(ate) : null);
+
+    private async Task CarregarAsync()
+    {
+        var filtro = MontarFiltro();
+        _despesas = await Sender.Send(new ListarDespesasQuery(filtro));
+        _resumo = await Sender.Send(new ObterResumoDespesasQuery(filtro));
+    }
+
+    private async Task FiltroAlteradoAsync() => await CarregarAsync();
+
+    private async Task LimparFiltrosAsync()
+    {
+        _status = null;
+        _tipoId = null;
+        DefinirMesAtual();
+        await CarregarAsync();
+    }
+
+    private async Task AbrirNovaAsync()
+    {
+        var parameters = new DialogParameters<DespesaDialog>();
+        var dialog = await DialogService.ShowAsync<DespesaDialog>("Nova despesa", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
+
+        var result = await dialog.Result;
+        if (result is { Canceled: false })
+        {
+            await DespesasNotifier.NotificarDespesaAtualizada();
+            await CarregarAsync();
+        }
+    }
+
+    private async Task AbrirEdicaoAsync(DespesaListItem despesa)
+    {
+        var parameters = new DialogParameters<DespesaDialog> { { x => x.Despesa, despesa } };
+        var dialog = await DialogService.ShowAsync<DespesaDialog>("Editar despesa", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
+
+        var result = await dialog.Result;
+        if (result is { Canceled: false })
+        {
+            await DespesasNotifier.NotificarDespesaAtualizada();
+            await CarregarAsync();
+        }
+    }
+
+    private async Task AbrirPagamentoAsync(DespesaListItem despesa)
+    {
+        var parameters = new DialogParameters<PagarDespesaDialog> { { x => x.DespesaId, despesa.Id } };
+        var dialog = await DialogService.ShowAsync<PagarDespesaDialog>("Pagar despesa", parameters);
+
+        var result = await dialog.Result;
+        if (result is { Canceled: false })
+        {
+            await DespesasNotifier.NotificarDespesaAtualizada();
+            await CarregarAsync();
+        }
+    }
+
+    private async Task ReabrirAsync(DespesaListItem despesa)
+    {
+        try
+        {
+            await Sender.Send(new ReabrirDespesaCommand(despesa.Id));
+            await DespesasNotifier.NotificarDespesaAtualizada();
+            await CarregarAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            await DialogService.ShowMessageBoxAsync("Erro", ex.Message);
+        }
+    }
+
+    private async Task ExcluirAsync(DespesaListItem despesa)
+    {
+        var confirmado = await DialogService.ShowMessageBoxAsync(
+            "Excluir despesa",
+            $"Deseja realmente excluir \"{despesa.Descricao}\"? A despesa deixa de contar no lucro.",
+            yesText: "Excluir", cancelText: "Cancelar");
+
+        if (confirmado == true)
+        {
+            await Sender.Send(new ExcluirDespesaCommand(despesa.Id));
+            await DespesasNotifier.NotificarDespesaAtualizada();
+            await CarregarAsync();
+        }
+    }
+
+    private static string RotuloStatus(StatusDespesa status) => status switch
+    {
+        StatusDespesa.Paga => "Paga",
+        StatusDespesa.Atrasada => "Atrasada",
+        _ => "Em aberto",
+    };
+
+    private static Color CorStatus(StatusDespesa status) => status switch
+    {
+        StatusDespesa.Paga => Color.Success,
+        StatusDespesa.Atrasada => Color.Error,
+        _ => Color.Warning,
+    };
+}

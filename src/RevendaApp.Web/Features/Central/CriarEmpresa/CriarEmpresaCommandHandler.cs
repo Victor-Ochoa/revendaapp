@@ -9,6 +9,7 @@ using RevendaApp.Infrastructure;
 using RevendaApp.Infrastructure.Identity;
 using RevendaApp.Infrastructure.Tenancy;
 using RevendaApp.Web.Common;
+using RevendaApp.Web.Features.Despesas.Seed;
 using RevendaApp.Web.Features.Usuarios.Cadastrar;
 
 namespace RevendaApp.Web.Features.Central.CriarEmpresa;
@@ -107,6 +108,10 @@ public sealed class CriarEmpresaCommandHandler(
         {
             db.Set<Empresa>().Add(empresa);
             await db.SaveChangesAsync(cancellationToken);
+
+            // A empresa nasce com os tipos de despesa padrão: a tela /despesas fica utilizável sem
+            // cadastro prévio. Roda dentro da transação (empresa sem tipos + rollback = nada fica).
+            await SemearTiposDespesaPadrao.ExecutarAsync(db, empresa.Id, cancellationToken);
 
             var (adminId, erro) = await usuarioWriter.CriarComRoleAsync(
                 command.NomeAdmin,
