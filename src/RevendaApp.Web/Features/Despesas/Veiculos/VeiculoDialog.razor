@@ -16,9 +16,13 @@
         <MudNumericField T="int?" @bind-Value="_ano" Label="Ano (opcional)" Variant="Variant.Outlined" Class="mb-4" />
 
         <MudSelect T="int" @bind-Value="_mesIpva" Label="Mês de vencimento do IPVA" Variant="Variant.Outlined" Class="mb-4">
+            @* A cópia local é obrigatória: o ChildContent do item é um RenderFragment avaliado
+               DEPOIS do laço, então usar `mes` direto faria todos os itens verem o valor final (13)
+               e caírem no fallback "—". Mesmo padrão de RelatorioShell. *@
             @for (var mes = 1; mes <= 12; mes++)
             {
-                <MudSelectItem T="int" Value="@mes">@NomeDoMes(mes)</MudSelectItem>
+                var mesDoItem = mes;
+                <MudSelectItem T="int" Value="@mesDoItem">@NomeDoMes(mesDoItem)</MudSelectItem>
             }
         </MudSelect>
 
