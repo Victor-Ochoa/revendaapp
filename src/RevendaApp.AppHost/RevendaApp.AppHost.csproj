@@ -1,19 +1,20 @@
-<Project Sdk="Aspire.AppHost.Sdk/13.6.5">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <!-- AppHost moderno (Aspire 17): o SDK Aspire.AppHost.Sdk foi descontinuado (ASPIRE012) e
+         passou a exigir o Aspire CLI no build. Este pacote + Aspire.Hosting.Dotnet substituem o
+         SDK e o `AddProject<T>`; ver AppHost.cs. -->
+    <PackageReference Include="Aspire.Hosting.AppHost" />
     <PackageReference Include="Aspire.Hosting.Docker" />
-    <PackageReference Include="Aspire.Hosting.Docker.SshDeploy" />
+    <PackageReference Include="Aspire.Hosting.Dotnet" />
     <PackageReference Include="Aspire.Hosting.PostgreSQL" />
     <PackageReference Include="CommunityToolkit.Aspire.Hosting.PostgreSQL.Extensions" />
   </ItemGroup>
 
-  <ItemGroup>
-    <ProjectReference Include="..\RevendaApp.Web\RevendaApp.Web.csproj" />
-  </ItemGroup>
+  <!-- Sem ProjectReference ao Web: o vínculo agora é AddDotnetProject("web", <caminho>). -->
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <UserSecretsId>4030e4e2-a883-457d-8bea-b091fef5a03a</UserSecretsId>

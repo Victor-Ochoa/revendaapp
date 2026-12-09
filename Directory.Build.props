@@ -1,7 +1,7 @@
 <Project>
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
@@ -13,17 +13,20 @@
   <!-- Warnings are not treated as errors for test projects to keep TDD iteration fast. -->
   <PropertyGroup Condition="!$(MSBuildProjectName.EndsWith('Tests'))">
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <!-- NU1903 (vulnerabilidade de dependência transitiva) não quebra o build. Exceção
-         dormente: o Aspire.Hosting.Docker.SshDeploy 0.1.0-ci.153 depende de SSH.NET
-         2025.1.0 (pinning exato), mas o pin de SSH.NET em Directory.Packages.props já resolve
-         para 2026.0.0 (patcheado) e a auditoria volta limpa. A exceção fica como guarda caso
-         esse pin seja removido algum dia. Não remover sem decisão consciente do humano. -->
-    <WarningsNotAsErrors>NU1903</WarningsNotAsErrors>
   </PropertyGroup>
 
-  <!-- xUnit test method names conventionally use underscores (Method_Should_Do); don't flag CA1707 there. -->
+  <!-- xUnit test method names conventionally use underscores (Method_Should_Do); don't flag CA1707 there.
+       xUnit1051 (novo no xunit.analyzers 2.4, vem com o xunit.v3) sugere passar
+       TestContext.Current.CancellationToken em toda chamada que aceita token — são ~898 sites no
+       repositório. É uma regra de responsividade a cancelamento de teste, não de correção: os
+       testes são curtos e não precisam disso. Suprimir aqui evita 898 linhas de ruído no CI sem
+       tocar em cada teste.
+       CA1816 pede GC.SuppressFinalize em DisposeAsync. O xUnit v3 passou a exigir
+       `ValueTask DisposeAsync()` no IAsyncLifetime, o que fez as classes de teste casarem com
+       IAsyncDisposable e acionaram a regra. As classes não têm finalizer nem herdam de tipo com
+       um, então SuppressFinalize não teria efeito — é ruído puro. -->
   <PropertyGroup Condition="$(MSBuildProjectName.EndsWith('Tests'))">
-    <NoWarn>$(NoWarn);CA1707</NoWarn>
+    <NoWarn>$(NoWarn);CA1707;xUnit1051;CA1816</NoWarn>
   </PropertyGroup>
 
 </Project>
