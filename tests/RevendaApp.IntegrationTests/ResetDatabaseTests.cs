@@ -27,9 +27,9 @@ namespace RevendaApp.IntegrationTests.Tests;
 /// </remarks>
 public class ResetDatabaseTests(DatabaseFixture fixture) : IClassFixture<DatabaseFixture>, IAsyncLifetime
 {
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task Reset_limpa_todas_as_tabelas_e_recria_a_empresa_padrao()

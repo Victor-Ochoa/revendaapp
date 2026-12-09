@@ -17,9 +17,9 @@ namespace RevendaApp.IntegrationTests.Tests;
 /// </summary>
 public class AdminVendasFeatureTests(DatabaseFixture fixture) : IClassFixture<DatabaseFixture>, IAsyncLifetime
 {
-    public async Task InitializeAsync() => await fixture.ResetDatabaseAsync();
+    public async ValueTask InitializeAsync() => await fixture.ResetDatabaseAsync();
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private static async Task<Guid> CriarProdutoComEstoqueAsync(AppDbContext db, int estoque = 20)
     {

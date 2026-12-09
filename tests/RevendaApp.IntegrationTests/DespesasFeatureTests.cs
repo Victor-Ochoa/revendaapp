@@ -26,12 +26,12 @@ namespace RevendaApp.IntegrationTests.Tests;
 /// </remarks>
 public class DespesasFeatureTests(DatabaseFixture fixture) : IClassFixture<DatabaseFixture>, IAsyncLifetime
 {
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await fixture.ResetDatabaseAsync();
     }
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task Despesa_paga_reduz_o_lucro_liquido_do_dashboard_do_dia()

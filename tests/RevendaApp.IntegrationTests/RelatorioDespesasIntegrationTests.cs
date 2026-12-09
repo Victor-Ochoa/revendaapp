@@ -20,12 +20,12 @@ namespace RevendaApp.IntegrationTests.Tests;
 public class RelatorioDespesasIntegrationTests(DatabaseFixture fixture)
     : IClassFixture<DatabaseFixture>, IAsyncLifetime
 {
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await fixture.ResetDatabaseAsync();
     }
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task Filtra_vales_da_funcionaria_no_mes_e_ignora_o_resto()

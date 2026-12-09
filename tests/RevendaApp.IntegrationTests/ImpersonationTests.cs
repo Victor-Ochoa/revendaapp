@@ -37,7 +37,7 @@ public class ImpersonationTests(WebAppFixture fixture) : IClassFixture<WebAppFix
     private const string SuperAdminEmail = SeedData.DefaultEmail;
     private const string SuperAdminPassword = SeedData.DefaultPassword;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await using (var db = fixture.CreateDbContext())
         {
@@ -57,7 +57,7 @@ public class ImpersonationTests(WebAppFixture fixture) : IClassFixture<WebAppFix
         }
     }
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task SuperAdmin_entra_como_admin_empresa_e_age_na_empresa()

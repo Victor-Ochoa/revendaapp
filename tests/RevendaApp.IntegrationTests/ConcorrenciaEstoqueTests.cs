@@ -15,9 +15,9 @@ namespace RevendaApp.IntegrationTests.Tests;
 /// </summary>
 public class ConcorrenciaEstoqueTests(DatabaseFixture fixture) : IClassFixture<DatabaseFixture>, IAsyncLifetime
 {
-    public Task InitializeAsync() => fixture.ResetDatabaseAsync();
+    public ValueTask InitializeAsync() => new ValueTask(fixture.ResetDatabaseAsync());
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task Segunda_gravacao_concorrente_do_mesmo_produto_falha_com_conflito()

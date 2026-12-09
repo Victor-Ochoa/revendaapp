@@ -13,8 +13,8 @@ namespace RevendaApp.IntegrationTests.Tests;
 
 public class RecompraFeatureTests(DatabaseFixture fixture) : IClassFixture<DatabaseFixture>, IAsyncLifetime
 {
-    public async Task InitializeAsync() => await fixture.ResetDatabaseAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public async ValueTask InitializeAsync() => await fixture.ResetDatabaseAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task AvisoAparece_QuandoDataPrevistaVencida_ESomeAoRegistrarVenda()

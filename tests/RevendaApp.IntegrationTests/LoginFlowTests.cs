@@ -29,7 +29,7 @@ public class LoginFlowTests(WebAppFixture fixture) : IClassFixture<WebAppFixture
     private const string SuperAdminEmail = SeedData.DefaultEmail;
     private const string SuperAdminPassword = SeedData.DefaultPassword;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         var (userManager, roleManager, provider) = IdentityTestHelpers.CriarManagers(fixture.ConnectionString);
         try
@@ -43,7 +43,7 @@ public class LoginFlowTests(WebAppFixture fixture) : IClassFixture<WebAppFixture
         }
     }
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task UnauthenticatedRequest_IsRedirectedToLogin()

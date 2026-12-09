@@ -21,7 +21,7 @@ public sealed class WebAppFixture : IAsyncLifetime
     /// <summary>Connection string do Postgres real gerenciado pelo Aspire.</summary>
     public string ConnectionString => _connectionString;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         var cancellationToken = CancellationToken.None;
 
@@ -49,7 +49,7 @@ public sealed class WebAppFixture : IAsyncLifetime
             ?? throw new InvalidOperationException("Não foi possível resolver a connection string do recurso 'revendaapp'.");
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await _app.DisposeAsync();
     }

@@ -12,12 +12,12 @@ namespace RevendaApp.IntegrationTests.Tests;
 /// </summary>
 public class ListarClientesPaginadoIntegrationTests(DatabaseFixture fixture) : IClassFixture<DatabaseFixture>, IAsyncLifetime
 {
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await fixture.ResetDatabaseAsync();
     }
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private async Task<Guid> CriarClienteAsync(string nome, string telefone, string endereco)
     {

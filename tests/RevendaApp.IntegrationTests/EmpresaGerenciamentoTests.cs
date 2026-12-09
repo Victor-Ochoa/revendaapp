@@ -43,9 +43,9 @@ namespace RevendaApp.IntegrationTests.Tests;
 /// </remarks>
 public class EmpresaGerenciamentoTests(DatabaseFixture fixture) : IClassFixture<DatabaseFixture>, IAsyncLifetime
 {
-    public async Task InitializeAsync() => await fixture.ResetDatabaseAsync();
+    public async ValueTask InitializeAsync() => await fixture.ResetDatabaseAsync();
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task CriarEmpresa_cria_empresa_e_primeiro_admin()
@@ -853,9 +853,9 @@ public class CentralEntrarComoFalhaVisivelTests(WebAppFixture fixture) : IClassF
     private const string SuperAdminEmail = RevendaApp.Web.Features.Auth.SeedData.DefaultEmail;
     private const string SuperAdminPassword = RevendaApp.Web.Features.Auth.SeedData.DefaultPassword;
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task Entrar_como_empresa_inativa_volta_a_central_com_mensagem()

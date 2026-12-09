@@ -16,9 +16,9 @@ namespace RevendaApp.IntegrationTests.Tests;
 /// </summary>
 public class UsuariosFeatureTests(DatabaseFixture fixture) : IClassFixture<DatabaseFixture>, IAsyncLifetime
 {
-    public async Task InitializeAsync() => await fixture.ResetDatabaseAsync();
+    public async ValueTask InitializeAsync() => await fixture.ResetDatabaseAsync();
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private static string EmailUnico(string prefixo) => $"{prefixo}{Guid.NewGuid():N}@revenda.app.com.br";
 

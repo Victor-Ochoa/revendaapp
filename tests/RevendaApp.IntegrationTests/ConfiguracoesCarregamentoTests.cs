@@ -22,7 +22,7 @@ namespace RevendaApp.IntegrationTests.Tests;
 public class ConfiguracoesCarregamentoTests(WebAppFixture fixture)
     : IClassFixture<WebAppFixture>, IAsyncLifetime
 {
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         var (userManager, roleManager, provider) = IdentityTestHelpers.CriarManagers(fixture.ConnectionString);
         try
@@ -35,7 +35,7 @@ public class ConfiguracoesCarregamentoTests(WebAppFixture fixture)
         }
     }
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task Abrir_configuracoes_como_admin_carrega_a_aba_minha_empresa_sem_erro_de_contexto()

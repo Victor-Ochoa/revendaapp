@@ -15,9 +15,9 @@ namespace RevendaApp.IntegrationTests.Tests;
 /// </summary>
 public class NormalizacaoFiadoBootstrapTests(DatabaseFixture fixture) : IClassFixture<DatabaseFixture>, IAsyncLifetime
 {
-    public async Task InitializeAsync() => await fixture.ResetDatabaseAsync();
+    public async ValueTask InitializeAsync() => await fixture.ResetDatabaseAsync();
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     /// <summary>
     /// Prepara o "primeiro boot" de forma determinística: reseta o banco e remove o marcador da
