@@ -1,8 +1,8 @@
 # Deploy — Revenda.App (MGC Cloud)
 
-Deploy para uma **VM Ubuntu da MagaluCloud**, replicando o padrão do projeto CapZeroApp:
-[aspire-ssh-deploy](https://github.com/davidfowl/aspire-ssh-deploy) gera o `docker-compose.yaml`,
-faz push das imagens para o container registry da Magalu e roda `docker compose up -d` na VM via SSH.
+Deploy para uma **VM Ubuntu da MagaluCloud**: o `aspire publish` gera o `docker-compose.yaml`, o
+`aspire do push` publica as imagens no container registry da Magalu, e o `docker compose up -d` roda
+na VM via SSH.
 O **Caddy** no host faz terminação TLS com **certificado Let's Encrypt** para o hostname
 `revenda.app.<IP>.sslip.io` (ver [Caddyfile](Caddyfile)) — HTTPS válido, sem aviso do navegador.
 O certificado auto-assinado descrito mais abaixo é o caminho alternativo (apenas IP).
@@ -46,26 +46,74 @@ sudo ufw allow 22/tcp && sudo ufw allow 80/tcp && sudo ufw allow 443/tcp && sudo
 Pré-requisitos:
 - `docker login container-registry.br-se1.magalu.cloud` (conta MGC — push de imagens).
 - `src/RevendaApp.AppHost/appsettings.Production.json` preenchido (não versionado):
-  `DockerSSH` (VM + chave), `DockerRegistry`, `Parameters` (`postgres-password`,
+  `DockerRegistry` (`RegistryUrl`, `RepositoryPrefix`), `DockerSSH` (só para o deploy manual
+  abaixo; o CI usa os secrets do GitHub) e `Parameters` (`postgres-password`,
   `seed-admin-email`, `seed-admin-password`).
+- **Aspire CLI** instalado (`curl -sSL https://aspire.dev/install.sh | bash`) — é pré-requisito de
+  build do AppHost, não só do deploy.
+
+Fluxo (o mesmo que o `deploy.yml` executa). Não existe mais `aspire deploy`: o `compose up` roda na
+VM, nunca na máquina de build.
 
 ```bash
-# 1º: o seed agora é controlado. Local (dev) continua normal; produção não sobe dados demo.
-# Deploy:
+aspire publish        -e Production -o out   # docker-compose.yaml + .env (só chaves)
+aspire do prepare-env -e Production -o out   # .env.Production COM valores (inclui WEB_IMAGE)
+aspire do push        -e Production -o out   # build + push das imagens p/ o registry Magalu
 
-dotnet run --project src/RevendaApp.AppHost -- deploy
-#   - (equivalente a `aspire deploy -e Production`)
-#   - gera compose/imagens em src/RevendaApp.AppHost/aspire-output/
-#   - push p/ container-registry.br-se1.magalu.cloud/revendaapp/*
-#   - copia compose+.env via SSH e roda `docker compose up -d` na VM
+# copia compose + env para a VM (MESMO diretório de sempre) e sobe
+scp out/docker-compose.yaml out/.env.Production \
+  ubuntu@201.23.87.110:~/aspire/apps/revendaapp.apphost/
+ssh ubuntu@201.23.87.110 'cd ~/aspire/apps/revendaapp.apphost && \
+  docker compose -p revendaappapphost --env-file .env up -d --remove-orphans'
 ```
+
+`IMAGE_TAG_SUFFIX` define a tag da imagem (o CI usa `build.<run>.<sha7>`).
+
+### Continuidade do volume do Postgres (NÃO MEXER)
+
+O volume é `<projeto-compose>_<chave>`. Hoje:
+
+```
+revendaappapphost_revendaapp.apphost-0a23494a2c-postgres-data
+└─ projeto ────┘ └──────────── chave ──────────────────────┘
+```
+
+Três pinos protegem isso, e **qualquer um deles sozinho já preserva o volume** — mas os três ficam:
+
+1. `AppHost.cs` fixa o nome do projeto: `.ConfigureComposeFile(c => c.Name = "revendaappapphost")`.
+2. `AppHost.cs` fixa a chave: `.WithDataVolume("revendaapp.apphost-0a23494a2c-postgres-data", ...)`.
+3. O deploy usa o mesmo diretório **e** `docker compose -p revendaappapphost`.
+
+Sem os pinos, a chave sairia de `SHA256("RevendaApp.AppHost.csproj")[..10]` e o prefixo do basename
+do diretório do compose — trocar o nome do projeto, do diretório ou do assembly do AppHost criaria
+um volume **novo e vazio**, e o app subiria num banco vazio. O `deploy.yml` verifica depois do `up`
+que o volume montado é exatamente o esperado e que `Vendas` tem linhas; se não, falha o job.
+
+### Backup automático em todo deploy
+
+O `deploy.yml` tira um `pg_dump --format=custom --compress=9` da produção **antes** do `compose up`,
+guarda em `~/backups/revendaapp-<TS>.dump` (+ `.sha256`) na própria VM e mantém os 10 mais recentes.
+O passo é bloqueante: dump vazio, pequeno demais ou ilegível pelo `pg_restore --list` falha o job e
+o deploy não acontece. Restaurar de verdade é o procedimento da seção "Backup e restauração" abaixo.
+
+Dois casos de borda que o passo cobre para não travar o deploy (ou pior, subir sem dump):
+
+| Situação | Comportamento |
+|---|---|
+| Volume do Postgres ainda não existe (primeiro deploy da VM) | Pula o backup e loga "nada a salvar". Não há dado a proteger. |
+| Container parado (VM reiniciada) | `docker start` no container **existente** — a imagem continua a antiga, então o dump é do schema que está em produção. |
+| Container ausente mas volume presente (ex.: `compose down` sem `-v`) | Sobe **só** o serviço `postgres` para conseguir ler o dado; o `web` não é tocado. |
+
+O backup roda **antes** de o compose novo ser copiado para a VM e antes de o container subir. Se o
+container fosse recriado antes, o dump sairia do schema já migrado — inútil como rollback. Por isso
+o `deploy.yml` faz `Backup do Postgres` → `Copy compose + env` → `Remote compose up`, nessa ordem.
 
 O app fica acessível em **`https://revenda.app.201.23.87.110.sslip.io`** (certificado Let's
 Encrypt válido). Login com o email/senha de `Parameters:seed-admin-email/-password`.
 
-> O `deploy.yml` do GitHub Actions roda `aspire deploy -e Production` **depois** que o workflow `CI`
-> conclui com sucesso na `main` (`on.workflow_run`), então um build reprovado nunca vai para
-> produção. Três detalhes desse gatilho que não são óbvios:
+> O `deploy.yml` do GitHub Actions roda o fluxo acima **depois** que o workflow `CI` conclui com
+> sucesso na `main` (`on.workflow_run`), então um build reprovado nunca vai para produção. Três
+> detalhes desse gatilho que não são óbvios:
 > - `workflow_run` dispara também em falha, por isso o job tem a guarda
 >   `conclusion == 'success' && event == 'push'`;
 > - o workflow roda a versão que está na default branch, não a do commit que disparou o CI;
@@ -81,7 +129,7 @@ Encrypt válido). Login com o email/senha de `Parameters:seed-admin-email/-passw
 ## Onde cada coisa roda
 | Camada | Onde | Detalhe |
 |---|---|---|
-| Postgres | Container (Docker Compose) | imagem gerada, volume persistente (`revendaapp-postgres-data`) |
+| Postgres | Container (Docker Compose) | imagem `postgres:18.6`, volume persistente `revendaappapphost_revendaapp.apphost-0a23494a2c-postgres-data` |
 | Revenda.App Web | Container | `localhost:8080` HTTP, exposto `8080:8080` e `8443:8080` |
 | Caddy | Host (systemd) | `:443` TLS (Let's Encrypt via sslip.io) → `localhost:8080`; `:80` usado pelo ACME |
 | Registry | Magalu Container Registry | `container-registry.br-se1.magalu.cloud/revendaapp` |
@@ -169,5 +217,5 @@ estado final precisa ser conferido no log do bootstrap, que imprime clientes ana
 normalizadas e divergências.
 
 ## Referências
-- `aspire deploy` reference: https://github.com/davidfowl/aspire-ssh-deploy
-- Exemplo replicado: `/home/voch_silva/dev/flyve/CapZeroApp` (docs/deploy-https.md)
+- Aspire — Docker Compose deployment: https://aspire.dev/integrations/compute/docker/
+- Aspire CLI (`publish` / `do`): https://aspire.dev/reference/cli/
