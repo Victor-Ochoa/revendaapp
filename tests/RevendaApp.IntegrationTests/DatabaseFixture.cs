@@ -82,7 +82,7 @@ public sealed class DatabaseFixture : IAsyncLifetime
     /// </summary>
     public Guid EmpresaIdPadrao => _empresaIdPadrao;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         var cancellationToken = CancellationToken.None;
 
@@ -116,7 +116,7 @@ public sealed class DatabaseFixture : IAsyncLifetime
             ?? throw new InvalidOperationException("Não foi possível resolver a connection string do recurso 'revendaapp'.");
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await _app.DisposeAsync();
     }

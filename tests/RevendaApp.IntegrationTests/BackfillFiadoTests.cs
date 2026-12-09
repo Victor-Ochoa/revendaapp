@@ -29,9 +29,9 @@ public class BackfillFiadoTests(DatabaseFixture fixture) : IClassFixture<Databas
           AND v."Status" = 'FiadoQuitado';
         """;
 
-    public async Task InitializeAsync() => await fixture.ResetDatabaseAsync();
+    public async ValueTask InitializeAsync() => await fixture.ResetDatabaseAsync();
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private static (Cliente Cliente, Produto Produto) CriarBase(RevendaApp.Infrastructure.AppDbContext db)
     {

@@ -20,6 +20,12 @@ indent_size = 2
 indent_size = 2
 
 # C# files
+# Migrations geradas pelo EF Core: o nome da classe inclui o timestamp (ex.:
+# 20261209_AddAlgo_20261209120000), o que dispara CA1707 (underscores em identificadores).
+# É código gerado por ferramenta, não estilo a corrigir.
+[src/RevendaApp.Infrastructure/Migrations/*.cs]
+dotnet_diagnostic.CA1707.severity = none
+
 [*.cs]
 
 #### Core EditorConfig Options ####

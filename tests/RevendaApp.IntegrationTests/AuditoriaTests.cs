@@ -55,13 +55,13 @@ public class AuditoriaTests(DatabaseFixture fixture) : IClassFixture<DatabaseFix
 
     private Guid _superAdminId;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await fixture.ResetDatabaseAsync();
         _superAdminId = await GarantirSuperAdminAsync();
     }
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task CriarEmpresa_grava_registro_EmpresaCriada()

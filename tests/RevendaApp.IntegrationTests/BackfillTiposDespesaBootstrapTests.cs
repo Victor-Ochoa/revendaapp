@@ -21,9 +21,9 @@ namespace RevendaApp.IntegrationTests.Tests;
 /// </remarks>
 public class BackfillTiposDespesaBootstrapTests(DatabaseFixture fixture) : IClassFixture<DatabaseFixture>, IAsyncLifetime
 {
-    public async Task InitializeAsync() => await fixture.ResetDatabaseAsync();
+    public async ValueTask InitializeAsync() => await fixture.ResetDatabaseAsync();
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task Semeia_tipos_padrao_em_empresa_existente_sem_tipos_e_isola_por_empresa()

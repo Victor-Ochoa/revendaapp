@@ -22,7 +22,15 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
+
+      # O AppHost agora é Microsoft.NET.Sdk + Aspire.Hosting.AppHost, e esse pacote EXIGE o
+      # Aspire CLI no build (ASPIRE013, não-suprimível; ASPIRE009 se o bundle não resolver).
+      # Sem este passo o restore/build do AppHost falha no CI.
+      - name: Install Aspire CLI
+        run: |
+          curl -sSL https://aspire.dev/install.sh | bash
+          echo "$HOME/.aspire/bin" >> $GITHUB_PATH
 
       - name: Cache NuGet packages
         uses: actions/cache@v4
@@ -41,11 +49,19 @@ jobs:
       - name: Format check
         run: dotnet format RevendaApp.slnx --no-restore --verify-no-changes
 
+      # xUnit v3 roda sobre o Microsoft.Testing.Platform (MTP): `--project` seleciona o projeto e
+      # os argumentos após `--` vão para o runner do MTP (`--report-trx` substitui o `--logger trx`).
       - name: Unit tests
-        run: dotnet test tests/RevendaApp.UnitTests --no-build --configuration Release --logger trx --results-directory TestResults
+        run: >
+          dotnet test --project tests/RevendaApp.UnitTests
+          --no-build --configuration Release --results-directory TestResults
+          -- --report-trx --report-trx-filename unit.trx
 
       - name: Integration tests
-        run: dotnet test tests/RevendaApp.IntegrationTests --no-build --configuration Release --logger trx --results-directory TestResults
+        run: >
+          dotnet test --project tests/RevendaApp.IntegrationTests
+          --no-build --configuration Release --results-directory TestResults
+          -- --report-trx --report-trx-filename integration.trx
 
       - name: Upload test results
         if: always()

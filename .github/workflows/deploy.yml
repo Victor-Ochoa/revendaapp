@@ -45,10 +45,13 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
 
+      # O AppHost (Microsoft.NET.Sdk + Aspire.Hosting.AppHost) exige o Aspire CLI no build.
       - name: Install Aspire CLI
-        run: curl -sSL https://aspire.dev/install.sh | bash
+        run: |
+          curl -sSL https://aspire.dev/install.sh | bash
+          echo "$HOME/.aspire/bin" >> $GITHUB_PATH
 
       - name: Setup SSH agent
         uses: webfactory/ssh-agent@v0.10.0
@@ -64,25 +67,165 @@ jobs:
         # código realmente publicado.
         run: echo "SHORT_SHA=$(git rev-parse --short=7 HEAD)" >> $GITHUB_ENV
 
-      # Docker login manual antes do deploy: evita o passo login-to-registry do
-      # aspire-ssh-deploy 0.1.0-ci.153 que quebra com 'IContainerRuntime' não registrado
-      # (Aspire.Hosting.Docker 13.6.1). O push das imagens para o registry Magalu passa
-      # pelo daemon local autenticado; na VM o pull usa as creds já persistidas em
-      # ~/.docker/config.json (setup único).
       - name: Login to Magalu registry
         run: |
           echo "${{ secrets.DOCKER_REGISTRY_PASSWORD }}" | \
             docker login "${{ secrets.DOCKER_REGISTRY_URL }}" \
               -u "${{ secrets.DOCKER_REGISTRY_USERNAME }}" --password-stdin
 
-      - name: Deploy
-        run: aspire deploy -e Production
+      # `publish` gera docker-compose.yaml + .env (só as CHAVES). `prepare-env` roda o build da
+      # imagem e grava .env.Production COM os valores (incluindo WEB_IMAGE já com a tag). Os dois
+      # usam o mesmo -o para os artefatos se encontrarem.
+      - name: Publish compose artifacts
+        run: |
+          aspire publish      -e Production -o out --non-interactive
+          aspire do prepare-env -e Production -o out --non-interactive
         env:
-          DockerSSH__TargetHost: ${{ secrets.TARGET_HOST }}
-          DockerSSH__SshUsername: ${{ secrets.SSH_USERNAME }}
+          IMAGE_TAG_SUFFIX: build.${{ github.run_number }}.${{ env.SHORT_SHA }}
           DockerRegistry__RegistryUrl: ${{ secrets.DOCKER_REGISTRY_URL }}
           DockerRegistry__RepositoryPrefix: ${{ secrets.DOCKER_REGISTRY_PREFIX }}
-          IMAGE_TAG_SUFFIX: build.${{ github.run_number }}.${{ env.SHORT_SHA }}
           Parameters__postgres-password: ${{ secrets.POSTGRES_PASSWORD }}
           Parameters__seed-admin-email: ${{ secrets.SEED_ADMIN_EMAIL }}
           Parameters__seed-admin-password: ${{ secrets.SEED_ADMIN_PASSWORD }}
+
+      - name: Push images
+        run: aspire do push -e Production -o out --non-interactive
+        env:
+          IMAGE_TAG_SUFFIX: build.${{ github.run_number }}.${{ env.SHORT_SHA }}
+          DockerRegistry__RegistryUrl: ${{ secrets.DOCKER_REGISTRY_URL }}
+          DockerRegistry__RepositoryPrefix: ${{ secrets.DOCKER_REGISTRY_PREFIX }}
+          Parameters__postgres-password: ${{ secrets.POSTGRES_PASSWORD }}
+          Parameters__seed-admin-email: ${{ secrets.SEED_ADMIN_EMAIL }}
+          Parameters__seed-admin-password: ${{ secrets.SEED_ADMIN_PASSWORD }}
+
+      # Backup BLOQUEANTE antes de tocar no container. Se o dump falhar, vier vazio ou ilegível,
+      # o passo falha e o `compose up` não roda. A senha vem do env do container (nunca é
+      # digitada nem aparece em ps/histórico). Retenção de 10 dumps para não encher o disco da VM.
+      - name: Backup do Postgres (pré-deploy)
+        run: |
+          DEST="${{ secrets.SSH_USERNAME }}@${{ secrets.TARGET_HOST }}"
+          ssh "$DEST" 'bash -s' <<'REMOTE'
+            set -euo pipefail
+            VOLUME="revendaappapphost_revendaapp.apphost-0a23494a2c-postgres-data"
+            CONTAINER="revendaappapphost-postgres-1"
+            TS=$(date -u +%Y%m%dT%H%M%SZ)
+            mkdir -p ~/backups
+            OUT="$HOME/backups/revendaapp-$TS.dump"
+
+            # Primeiro deploy da vida: não existe volume, logo não existe dado a proteger.
+            # Sem esta guarda o `docker exec` abaixo falharia e o deploy nunca subiria pela
+            # primeira vez. O volume tem nome FIXO (ver deploy/README.md), então o teste é exato.
+            if ! docker volume inspect "$VOLUME" > /dev/null 2>&1; then
+              echo "Volume $VOLUME não existe: primeiro deploy, nada a salvar."
+              exit 0
+            fi
+
+            # Container parado (VM reiniciada, deploy anterior abortado): `docker start` sobe o
+            # container EXISTENTE, mantendo a imagem atual. Não usamos `compose up` aqui de
+            # propósito — o compose na VM já foi substituído pelo novo e subiria a versão nova
+            # antes do backup, que é justamente o que o dump precisa evitar.
+            if [ "$(docker inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null)" != "true" ]; then
+              if docker inspect "$CONTAINER" > /dev/null 2>&1; then
+                echo "Container $CONTAINER parado; iniciando para tirar o dump..."
+                docker start "$CONTAINER" > /dev/null
+              else
+                # Volume existe mas o container não (ex.: `compose down` sem `-v`). Aí não há
+                # como ler o dado sem criar um container; subimos SÓ o serviço postgres, sem
+                # tocar no `web`. O volume é a fonte da verdade e o Postgres 18.6 lê os dados
+                # do 18.3 (mesmo major), então o dump continua válido.
+                echo "Container $CONTAINER ausente; subindo apenas o serviço postgres..."
+                (cd ~/aspire/apps/revendaapp.apphost && \
+                  docker compose -p revendaappapphost --env-file .env up -d postgres)
+              fi
+
+              READY=0
+              for _ in $(seq 1 60); do
+                if docker exec "$CONTAINER" pg_isready -U postgres -d revendaapp > /dev/null 2>&1; then
+                  READY=1
+                  break
+                fi
+                sleep 2
+              done
+              [ "$READY" = "1" ] || { echo "ERRO: Postgres não ficou pronto para o dump"; exit 1; }
+            fi
+
+            docker exec "$CONTAINER" sh -c \
+              'PGPASSWORD="$POSTGRES_PASSWORD" pg_dump -U postgres -d revendaapp \
+               --format=custom --compress=9' > "$OUT"
+
+            [ -s "$OUT" ] || { echo "ERRO: dump vazio"; exit 1; }
+            SIZE=$(stat -c %s "$OUT")
+            [ "$SIZE" -gt 10000 ] || { echo "ERRO: dump suspeitamente pequeno ($SIZE bytes)"; exit 1; }
+
+            docker exec -i "$CONTAINER" pg_restore --list < "$OUT" > /dev/null \
+              || { echo "ERRO: dump ilegível pelo pg_restore"; exit 1; }
+
+            echo "$(sha256sum "$OUT")" > "$OUT.sha256"
+            echo "Backup OK: $OUT ($SIZE bytes)"
+
+            # Retenção: 10 mais recentes. `|| true` porque num diretório com ≤10 dumps o
+            # `tail -n +11` não emite nada e o pipe fecharia com status diferente de zero.
+            ls -1t ~/backups/revendaapp-*.dump 2>/dev/null | tail -n +11 | while read -r old; do
+              rm -f "$old" "$old.sha256"
+            done || true
+          REMOTE
+
+      # A cópia vem DEPOIS do backup de propósito: o passo de backup tem um fallback que sobe o
+      # serviço `postgres` pelo compose da VM se o container estiver ausente, e ele precisa do
+      # compose ANTIGO (o que está em produção) para não subir a versão nova antes do dump.
+      # O diretório é o MESMO do deploy anterior: junto com `name:` no yaml e `-p` explícito no
+      # `up`, garante que o volume do Postgres continue sendo
+      # revendaappapphost_revendaapp.apphost-0a23494a2c-postgres-data (ver deploy/README.md).
+      - name: Copy compose + env to VM
+        run: |
+          DEST="${{ secrets.SSH_USERNAME }}@${{ secrets.TARGET_HOST }}"
+          DIR='~/aspire/apps/revendaapp.apphost'
+          ssh "$DEST" "mkdir -p $DIR"
+          scp out/docker-compose.yaml "$DEST:$DIR/docker-compose.yaml"
+          scp out/.env.Production     "$DEST:$DIR/.env"
+
+      - name: Remote compose up
+        run: |
+          DEST="${{ secrets.SSH_USERNAME }}@${{ secrets.TARGET_HOST }}"
+          # Re-login na VM: token de pull expirado não pode derrubar o deploy.
+          echo "${{ secrets.DOCKER_REGISTRY_PASSWORD }}" | \
+            ssh "$DEST" "docker login '${{ secrets.DOCKER_REGISTRY_URL }}' \
+              -u '${{ secrets.DOCKER_REGISTRY_USERNAME }}' --password-stdin"
+          # -p DEVE ser revendaappapphost (igual ao `name:` do yaml): é o prefixo do volume do
+          # Postgres. Um projeto com outro nome cria um volume novo e VAZIO.
+          ssh "$DEST" 'cd ~/aspire/apps/revendaapp.apphost && \
+            docker compose -p revendaappapphost --env-file .env up -d --remove-orphans'
+
+      # Prova que o volume foi REAPROVEITADO: o container novo tem de estar montando o mesmo
+      # volume e o banco tem de responder. Falha o job se o mount mudou ou a tabela sumiu.
+      - name: Verificar volume e dados pós-deploy
+        run: |
+          DEST="${{ secrets.SSH_USERNAME }}@${{ secrets.TARGET_HOST }}"
+          ssh "$DEST" 'bash -s' <<'REMOTE'
+            set -euo pipefail
+            EXPECTED="revendaappapphost_revendaapp.apphost-0a23494a2c-postgres-data"
+            MOUNTED=$(docker inspect revendaappapphost-postgres-1 \
+              --format '{{range .Mounts}}{{.Name}}{{end}}')
+            echo "volume montado: $MOUNTED"
+            if [ "$MOUNTED" != "$EXPECTED" ]; then
+              echo "ERRO: volume inesperado (esperado $EXPECTED). PARE e restaure do dump."
+              exit 1
+            fi
+            # `docker compose up -d` volta assim que o container SOBE; o `web` ainda vai rodar
+            # `Database.MigrateAsync()`. Consultar na hora daria "relation Vendas does not
+            # exist" num banco que ainda nem foi migrado. Esperamos a tabela aparecer e depois
+            # a contagem, com prazo total de 3 min.
+            COUNT=0
+            for _ in $(seq 1 36); do
+              COUNT=$(docker exec revendaappapphost-postgres-1 sh -c \
+                'PGPASSWORD="$POSTGRES_PASSWORD" psql -U postgres -d revendaapp -tAc \
+                 "select count(*) from \"Vendas\""' 2>/dev/null) || COUNT=""
+              if [ -n "$COUNT" ] && [ "$COUNT" -gt 0 ] 2>/dev/null; then
+                break
+              fi
+              sleep 5
+            done
+            echo "Vendas no banco: ${COUNT:-<sem resposta>}"
+            [ -n "$COUNT" ] && [ "$COUNT" -gt 0 ] 2>/dev/null \
+              || { echo "ERRO: banco vazio ou inacessível após deploy. Restaure do dump."; exit 1; }
+          REMOTE

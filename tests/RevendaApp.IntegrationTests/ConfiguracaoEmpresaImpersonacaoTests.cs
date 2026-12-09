@@ -35,7 +35,7 @@ public class ConfiguracaoEmpresaImpersonacaoTests(WebAppFixture fixture) : IClas
     private const string SuperAdminEmail = SeedData.DefaultEmail;
     private const string SuperAdminPassword = SeedData.DefaultPassword;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await using (var db = fixture.CreateDbContext())
         {
@@ -67,7 +67,7 @@ public class ConfiguracaoEmpresaImpersonacaoTests(WebAppFixture fixture) : IClas
         }
     }
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     /// <summary>
     /// Impersonando → POST de recarga → a sessão continua impersonada (badge visível) e

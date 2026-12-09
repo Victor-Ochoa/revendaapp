@@ -34,9 +34,9 @@ namespace RevendaApp.IntegrationTests.Tests;
 /// </remarks>
 public class ConfiguracaoEmpresaTests(DatabaseFixture fixture) : IClassFixture<DatabaseFixture>, IAsyncLifetime
 {
-    public async Task InitializeAsync() => await fixture.ResetDatabaseAsync();
+    public async ValueTask InitializeAsync() => await fixture.ResetDatabaseAsync();
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task Admin_edita_nome_cnpj_endereco_telefones_cor_e_logo()

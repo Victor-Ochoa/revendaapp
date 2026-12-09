@@ -20,10 +20,17 @@
   </ItemGroup>
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+    <!-- BL0013 (AuthenticationStateProviderCachedWithoutSubscription), novo no .NET 11, sinaliza
+         GetAuthenticationStateAsync chamado sem assinar AuthenticationStateChanged. Os três sites
+         do projeto (TenantContext, UsuarioAutenticado, RoleAwareNotAuthorized) leem o estado a
+         cada chamada — nada é cacheado entre chamadas, que é o cenário que o analyzer protege.
+         No TenantContext a leitura é deliberadamente por request (precedência do HttpContext.User),
+         então assinar o evento não faz sentido. Suprimir aqui (no projeto inteiro) em vez de
+         espalhar #pragma por três arquivos que precisam ser lidos como um todo. -->
+    <NoWarn>$(NoWarn);BL0013</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

@@ -35,7 +35,7 @@ public class RelatoriosIsolationTests(DatabaseFixture fixture) : IClassFixture<D
     private Guid _empresaA;
     private Guid _empresaB;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await fixture.ResetDatabaseAsync();
 
@@ -47,7 +47,7 @@ public class RelatoriosIsolationTests(DatabaseFixture fixture) : IClassFixture<D
         _empresaB = empresaB.Id;
     }
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     /// <summary>
     /// Cria cliente + produto (com controle de vasilhame) numa empresa e devolve os ids.

@@ -14,7 +14,13 @@ inclusive na tela de login e no modo central); cada empresa define o próprio **
 logo**, exibidos no app bar. Cores padrão do tema: **azul marinho e branco**.
 
 ## Stack e decisões de arquitetura
-- **.NET 10**, C# — SDK fixado em [global.json](/home/voch_silva/dev/opencode/revendaapp/global.json).
+- **.NET 11**, C# — SDK fixado em [global.json](/home/voch_silva/dev/opencode/revendaapp/global.json)
+  (`11.0.100`), que também fixa o runner de teste em `Microsoft.Testing.Platform` (exigido pelo xUnit v3).
+- **Aspire 17** — o AppHost usa `Microsoft.NET.Sdk` + pacotes `Aspire.Hosting.AppHost` /
+  `Aspire.Hosting.Dotnet`; **o `Aspire.AppHost.Sdk` foi descontinuado** (`ASPIRE012`). Projetos são
+  adicionados com `AddDotnetProject("web", "<caminho do .csproj>")`, não com `AddProject<T>`.
+  **O Aspire CLI é pré-requisito de build** (`ASPIRE013` não-suprimível): instale com
+  `curl -sSL https://aspire.dev/install.sh | bash`. O CI instala o CLI antes do restore.
 - **.NET Aspire** orquestra o ambiente local: Postgres roda como container gerenciado pelo
   `RevendaApp.AppHost`. Não configure connection strings manuais — use `builder.AddPostgres(...)` no
   AppHost e `builder.Configuration.GetConnectionString("revendaapp")` no `RevendaApp.Web`. O contexto
@@ -195,9 +201,19 @@ Leia esta seção inteira antes de mexer em qualquer handler, entidade ou consul
 - **Build**: `dotnet build`
 - **Formatação**: `dotnet format RevendaApp.slnx --no-restore --verify-no-changes` (é o passo
   `Format check` do CI; rode antes de abrir MR).
-- **Testes**: `dotnet test` (unitários + integração). Rodar só unitários:
-  `dotnet test tests/RevendaApp.UnitTests` (rápido, InMemory). Rodar um teste específico:
-  `dotnet test --filter FullyQualifiedName~NovaVendaFeatureTests`.
+- **Testes** (xUnit v3 sobre Microsoft.Testing.Platform — sintaxe MTP, não a do VSTest):
+  `dotnet test --project tests/RevendaApp.UnitTests` (rápido, InMemory);
+  `dotnet test --project tests/RevendaApp.IntegrationTests` (Postgres real via Aspire).
+  Filtrar uma classe: `dotnet test --project tests/RevendaApp.UnitTests -- --filter-class NovaVendaFeatureTests`
+  (o nome do tipo é **totalmente qualificado**: `--filter-class RevendaApp.UnitTests.Tests.NovaVendaFeatureTests`;
+  sem o namespace o filtro casa zero testes e o runner sai com código 8).
+  TRX: `-- --report-trx --report-trx-filename out.trx` (não existe mais `--logger trx`). O
+  `--report-trx` vem do pacote `Microsoft.Testing.Extensions.TrxReport` — sem ele o runner responde
+  "Opção desconhecida".
+- **Deploy**: `aspire publish` → `aspire do prepare-env` → `aspire do push` → `scp` do compose +
+  `.env.Production` → `docker compose -p revendaappapphost up -d` na VM. **Não existe `aspire deploy`**
+  (ele rodaria o `compose up` na máquina de build). O `deploy.yml` tira um backup bloqueante do
+  Postgres antes de subir. Ver `deploy/README.md`.
 - **Seed de demonstração** (`Features/Seed/SeedDemoData.cs`): roda automaticamente no
   startup do `RevendaApp.Web` **somente fora de Produção** (`Seed:EnableDemoData`, default
   `!IsProduction()`; em `appsettings.Production.json` é `false`). É **idempotente** e cria a
@@ -325,9 +341,13 @@ Este projeto é desenvolvido com TDD. Para qualquer novo caso de uso/handler:
     chamar `await fixture.ResetDatabaseAsync()` no seu `InitializeAsync` (limpa todas as tabelas
     na ordem correta de FKs e recria a empresa padrão), em vez de limpar só as tabelas da própria
     feature. Ver também "Multi-empresa" acima para `EmpresaTestHelper` e `TenancyIsolationTests`.
-  - A suíte roda com `[assembly: CollectionBehavior(DisableTestParallelization = true)]`
+  - A suíte roda com `[assembly: Parallelization(Mode = ParallelMode.None)]`
     (`AssemblyInfo.cs`) porque cada classe de teste sobe seu próprio container Postgres —
-    rodar em paralelo sobrecarrega o ambiente e causa falhas transitórias de conexão.
+    rodar em paralelo sobrecarrega o ambiente e causa falhas transitórias de conexão. (No xUnit v3
+    o antigo `CollectionBehavior.DisableTestParallelization` está obsoleto.)
+  - `IAsyncLifetime` no xUnit v3 usa `ValueTask`: `public async ValueTask InitializeAsync()` e
+    `public async ValueTask DisposeAsync()`. Classes de teste não precisam de `GC.SuppressFinalize`
+    (`CA1816` está suprimido para projetos `*Tests`).
   - **Gotcha**: o Postgres do AppHost usa `.WithDataVolume()` (dados persistem entre execuções,
     intencional para `dotnet run` local). Se os testes de integração começarem a **travar/dar
     timeout na inicialização da fixture** sem motivo aparente (ex.: após uma execução de testes
@@ -484,9 +504,16 @@ Este projeto é desenvolvido com TDD. Para qualquer novo caso de uso/handler:
   Sintoma de que alguém furou o portão: `AppDbContext` concorrente com `Send` disparado fora do
   Mediator (ex.: leitura síncrona em propriedade de serviço scoped, como
   `IdentidadeEmpresaService.Logo`) durante um `await` de handler.
-- **Atualizar pacotes não é só `Directory.Packages.props`.** `dotnet list package --outdated` é
-  **cego a referências de MSBuild SDK**: o `Sdk="Aspire.AppHost.Sdk/<versão>"` em
-  `RevendaApp.AppHost.csproj` não aparece nele (já ficou uma versão atrás sem ninguém notar). Ao
-  subir a família Aspire, suba o SDK junto e confira o `Aspire.Hosting.AppHost` resolvido em
-  `obj/project.assets.json`. As famílias EF Core e de criptografia sobem **coesas** — versões
-  misturadas geram NU1605/NU1902, que são erro de build aqui.
+- **Atualizar pacotes não é só `Directory.Packages.props`.** O Aspire 17 aposentou o
+  `Aspire.AppHost.Sdk` (que o `dotnet list package --outdated` nunca enxergava); o AppHost agora é
+  `Microsoft.NET.Sdk` com os pacotes `Aspire.Hosting.AppHost`/`Aspire.Hosting.Dotnet`, que **aparecem**
+  no `dotnet list package`. Ainda assim, ao subir a família Aspire, confira o `Aspire.Hosting.AppHost`
+  resolvido em `obj/project.assets.json` e instale o **Aspire CLI na mesma versão** — ele é
+  pré-requisito de build. As famílias EF Core e de criptografia sobem **coesas**: versões misturadas
+  geram NU1605/NU1902, que são erro de build aqui.
+- **O volume do Postgres de produção tem nome FIXO — não mexer.** `AppHost.cs` fixa o nome do
+  projeto compose (`ConfigureComposeFile(c => c.Name = "revendaappapphost")`) e a chave do volume
+  (`.WithDataVolume("revendaapp.apphost-0a23494a2c-postgres-data", ...)`), e o deploy usa
+  `docker compose -p revendaappapphost` no mesmo diretório. Juntos formam
+  `revendaappapphost_revendaapp.apphost-0a23494a2c-postgres-data`. Remover qualquer um dos pinos
+  faz o Docker criar um volume novo e vazio. Ver `deploy/README.md`.

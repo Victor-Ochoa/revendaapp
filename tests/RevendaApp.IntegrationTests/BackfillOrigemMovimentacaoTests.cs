@@ -24,9 +24,9 @@ public class BackfillOrigemMovimentacaoTests(DatabaseFixture fixture) : IClassFi
         """UPDATE "MovimentacoesEstoque" SET "Origem" = 'Compra' WHERE "Tipo" = 'Entrada' AND "Origem" = 'Manual';""",
     ];
 
-    public async Task InitializeAsync() => await fixture.ResetDatabaseAsync();
+    public async ValueTask InitializeAsync() => await fixture.ResetDatabaseAsync();
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private static Produto CriarProduto(RevendaApp.Infrastructure.AppDbContext db)
     {

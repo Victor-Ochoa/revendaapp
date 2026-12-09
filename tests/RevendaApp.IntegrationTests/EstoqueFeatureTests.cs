@@ -14,14 +14,14 @@ namespace RevendaApp.IntegrationTests.Tests;
 /// </summary>
 public class EstoqueFeatureTests(DatabaseFixture fixture) : IClassFixture<DatabaseFixture>, IAsyncLifetime
 {
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         // Reset completo: o Postgres do AppHost usa volume persistente, então outras classes de
         // teste podem ter deixado dados (ex.: Vendas referenciando Produtos).
         await fixture.ResetDatabaseAsync();
     }
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task CadastrarEListar_DeveExibirProdutoComEstoqueZerado()

@@ -4,7 +4,7 @@
 # e renova o certificado Let's Encrypt real (HTTPS válido) automaticamente
 # via porta 80 (ACME HTTP-01).
 #
-# O app roda em localhost:8080 (docker compose do deploy do aspire-ssh-deploy).
+# O app roda em localhost:8080 (porta publicada pelo docker compose gerado por `aspire publish`).
 #
 # Aplicar na VM: sudo cp deploy/Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy
 

@@ -30,7 +30,7 @@ public class ConfiguracaoEmpresaBrandingTests(WebAppFixture fixture) : IClassFix
     private Guid _empresaId;
     private string _nomeOriginal = null!;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         // Empresa + admin reais, com e-mail/slug únicos (o Postgres do AppHost tem volume
         // persistente e outras classes resetam o banco).
@@ -44,7 +44,7 @@ public class ConfiguracaoEmpresaBrandingTests(WebAppFixture fixture) : IClassFix
         _empresaId = empresa.Id;
     }
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     /// <summary>
     /// Depois de salvar a empresa, o POST de recarga de sessão faz o app bar mostrar o <b>nome novo</b>

@@ -16,9 +16,9 @@ namespace RevendaApp.IntegrationTests.Tests;
 /// </remarks>
 public class DataProtectionTests(DatabaseFixture fixture) : IClassFixture<DatabaseFixture>, IAsyncLifetime
 {
-    public Task InitializeAsync() => fixture.ResetDatabaseAsync();
+    public ValueTask InitializeAsync() => new ValueTask(fixture.ResetDatabaseAsync());
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     /// <summary>
     /// A tabela existe de fato no schema (asserção positiva: a linha precisa aparecer em

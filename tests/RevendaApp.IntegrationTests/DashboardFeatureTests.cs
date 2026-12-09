@@ -14,12 +14,12 @@ namespace RevendaApp.IntegrationTests.Tests;
 /// </summary>
 public class DashboardFeatureTests(DatabaseFixture fixture) : IClassFixture<DatabaseFixture>, IAsyncLifetime
 {
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await fixture.ResetDatabaseAsync();
     }
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task ObterDashboard_VendaFiado_DeveContarComoVendaMasExcluirLucroDosLucrosDoDiaEMes()

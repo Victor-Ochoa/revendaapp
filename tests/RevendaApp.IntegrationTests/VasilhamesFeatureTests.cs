@@ -21,12 +21,12 @@ namespace RevendaApp.IntegrationTests.Tests;
 /// </summary>
 public class VasilhamesFeatureTests(DatabaseFixture fixture) : IClassFixture<DatabaseFixture>, IAsyncLifetime
 {
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await fixture.ResetDatabaseAsync();
     }
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     /// <summary>Cria um produto que controla vasilhame, com estoque cheio e vazios disponíveis.</summary>
     private static async Task<Guid> CriarProdutoComVasilhameAsync(AppDbContext db, int estoque = 20)

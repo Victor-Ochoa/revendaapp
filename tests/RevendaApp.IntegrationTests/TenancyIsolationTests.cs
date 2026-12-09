@@ -53,7 +53,7 @@ public class TenancyIsolationTests(DatabaseFixture fixture) : IClassFixture<Data
     private Guid _empresaA;
     private Guid _empresaB;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await fixture.ResetDatabaseAsync();
 
@@ -65,7 +65,7 @@ public class TenancyIsolationTests(DatabaseFixture fixture) : IClassFixture<Data
         _empresaB = empresaB.Id;
     }
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task Clientes_com_mesmo_telefone_em_empresas_diferentes_nao_colidem()

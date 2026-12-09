@@ -48,7 +48,7 @@ public class TenantLeakHttpTests(WebAppFixture fixture) : IClassFixture<WebAppFi
     private readonly string _produtoOutraEmpresa = $"PRODUTO-EMPRESA-B-NAO-VAZAR-{Guid.NewGuid():N}";
     private readonly string _produtoEmpresaA = $"PRODUTO-EMPRESA-A-ESPERADO-{Guid.NewGuid():N}";
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         Guid empresaDemoId;
         Guid empresaBId;
@@ -116,7 +116,7 @@ public class TenantLeakHttpTests(WebAppFixture fixture) : IClassFixture<WebAppFi
         }
     }
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task Admin_da_empresa_A_nao_ve_produtos_da_empresa_B_no_estoque()
