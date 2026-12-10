@@ -4,6 +4,7 @@
 @using Mediator
 @using RevendaApp.Web.Common
 @using RevendaApp.Web.Common.Relatorios
+@using RevendaApp.Web.Features.Despesas.Funcionarios
 @using RevendaApp.Web.Features.Relatorios.Shell
 @using RevendaApp.Web.Features.Relatorios.Vendas
 @inject ISender Sender
@@ -21,6 +22,15 @@
     }
     else
     {
+        <MudSelect T="Guid?" @bind-Value="_funcionarioFiltro" @bind-Value:after="CarregarAsync"
+                   Label="Funcionário" Variant="Variant.Outlined" Dense="true" Class="mb-4" Style="max-width: 320px;">
+            <MudSelectItem T="Guid?" Value="@((Guid?)null)">Todos os funcionários</MudSelectItem>
+            @foreach (var funcionario in _funcionarios)
+            {
+                <MudSelectItem T="Guid?" Value="@((Guid?)funcionario.Id)">@funcionario.Nome</MudSelectItem>
+            }
+        </MudSelect>
+
         <MudGrid Class="mb-4">
             <MudItem xs="6" md="3">
                 <MudPaper Class="pa-4">
@@ -61,6 +71,43 @@
             }
         </MudPaper>
 
+        <MudPaper Class="pa-4 mb-4">
+            <MudText Typo="Typo.h6" Class="mb-2">Por funcionário</MudText>
+            @if (_resultado.PorFuncionario.Count == 0)
+            {
+                <MudText>Nenhuma venda neste mês.</MudText>
+            }
+            else
+            {
+                <MudTable Items="_resultado.PorFuncionario" Dense="true" Hover="true">
+                    <HeaderContent>
+                        <MudTh>Funcionário</MudTh>
+                        <MudTh Style="text-align:right">Vendas</MudTh>
+                        <MudTh Style="text-align:right">Faturamento</MudTh>
+                        <MudTh Style="text-align:right">Lucro</MudTh>
+                        <MudTh Style="text-align:right">Desconto</MudTh>
+                        <MudTh Style="text-align:right">Ticket médio</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="Funcionário">@context.Nome</MudTd>
+                        <MudTd DataLabel="Vendas" Style="text-align:right">@context.Quantidade</MudTd>
+                        <MudTd DataLabel="Faturamento" Style="text-align:right">@context.Faturamento.ToString("C")</MudTd>
+                        <MudTd DataLabel="Lucro" Style="text-align:right">@context.Lucro.ToString("C")</MudTd>
+                        <MudTd DataLabel="Desconto" Style="text-align:right">@context.Desconto.ToString("C")</MudTd>
+                        <MudTd DataLabel="Ticket médio" Style="text-align:right">@context.TicketMedio.ToString("C")</MudTd>
+                    </RowTemplate>
+                    <FooterContent>
+                        <MudTd><b>Total</b></MudTd>
+                        <MudTd Style="text-align:right"><b>@_resultado.QuantidadeVendas</b></MudTd>
+                        <MudTd Style="text-align:right"><b>@_resultado.FaturamentoTotal.ToString("C")</b></MudTd>
+                        <MudTd Style="text-align:right"><b>@_resultado.LucroTotal.ToString("C")</b></MudTd>
+                        <MudTd Style="text-align:right"><b>@_resultado.DescontoTotal.ToString("C")</b></MudTd>
+                        <MudTd />
+                    </FooterContent>
+                </MudTable>
+            }
+        </MudPaper>
+
         <MudPaper Class="pa-4">
             <MudText Typo="Typo.h6" Class="mb-2">Por forma de pagamento</MudText>
             @if (_resultado.PorForma.Count == 0)
@@ -94,11 +141,18 @@
 @code {
     private PeriodoMes _periodo = PeriodoMes.DoDia(DateTime.UtcNow);
     private RelatorioVendasResult? _resultado;
+    private IReadOnlyList<FuncionarioListItem> _funcionarios = [];
+    private Guid? _funcionarioFiltro;
 
     private List<ChartSeries<double>> _seriePorDia = [];
     private string[] _rotulosDias = [];
 
-    protected override Task OnInitializedAsync() => CarregarAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        // Inclui inativos: o filtro do relatório também serve para o histórico de quem saiu.
+        _funcionarios = await Sender.Send(new ListarFuncionariosQuery(IncluirInativos: true));
+        await CarregarAsync();
+    }
 
     private async Task TrocarPeriodoAsync(PeriodoMes periodo)
     {
@@ -108,7 +162,7 @@
 
     private async Task CarregarAsync()
     {
-        _resultado = await Sender.Send(new ObterRelatorioVendasQuery(_periodo));
+        _resultado = await Sender.Send(new ObterRelatorioVendasQuery(_periodo, _funcionarioFiltro));
 
         _rotulosDias = _resultado.PorDia.Select(d => d.Dia.ToString()).ToArray();
         _seriePorDia =
