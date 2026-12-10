@@ -39,6 +39,7 @@ public sealed class EditarFuncionarioCommandHandler(AppDbContext db, ITenantCont
 
         funcionario.Atualizar(command.Nome, command.Cargo, command.Descricao, command.Foto);
         funcionario.VincularUsuario(command.UsuarioId);
+        funcionario.DefinirTurno(command.HoraInicioTurno, command.HoraFimTurno);
 
         var depois = DescritorCadastro.Funcionario(funcionario);
 

@@ -14,4 +14,7 @@ public sealed record FuncionarioListItem(
     Guid? UsuarioId,
     string? UsuarioEmail,
     bool Ativo,
-    string? Descricao = null);
+    string? Descricao = null,
+    TimeOnly? HoraInicioTurno = null,
+    TimeOnly? HoraFimTurno = null,
+    bool EhUsuarioAtual = false);

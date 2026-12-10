@@ -30,6 +30,7 @@ public sealed class CriarFuncionarioCommandHandler(AppDbContext db, ITenantConte
 
         var funcionario = new Funcionario(
             command.Nome, command.Cargo, command.Descricao, command.Foto, command.UsuarioId);
+        funcionario.DefinirTurno(command.HoraInicioTurno, command.HoraFimTurno);
 
         db.Funcionarios.Add(funcionario);
 

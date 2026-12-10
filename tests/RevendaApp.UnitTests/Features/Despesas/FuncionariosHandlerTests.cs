@@ -117,4 +117,38 @@ public class FuncionariosHandlerTests
         Assert.Contains(registros, r => r.Acao == RegistroAuditoria.Acoes.FuncionarioInativado);
         Assert.All(registros, r => Assert.Equal(TenantTeste.EmpresaId, r.EmpresaId));
     }
+
+    [Fact]
+    public async Task Cadastro_de_funcionario_grava_o_turno()
+    {
+        using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
+        var handler = new CriarFuncionarioCommandHandler(db, TenantTeste.Contexto());
+
+        var id = await handler.Handle(
+            new CriarFuncionarioCommand("Ana", "Atendente",
+                HoraInicioTurno: new TimeOnly(8, 0), HoraFimTurno: new TimeOnly(18, 0)),
+            CancellationToken.None);
+
+        var funcionario = await db.Funcionarios.SingleAsync(f => f.Id == id);
+        Assert.Equal(new TimeOnly(8, 0), funcionario.HoraInicioTurno);
+        Assert.Equal(new TimeOnly(18, 0), funcionario.HoraFimTurno);
+    }
+
+    [Fact]
+    public async Task Edicao_que_muda_so_o_turno_grava_auditoria()
+    {
+        using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
+        var tenant = TenantTeste.Contexto();
+        var id = await new CriarFuncionarioCommandHandler(db, tenant)
+            .Handle(new CriarFuncionarioCommand("Ana", "Atendente"), default);
+
+        await new EditarFuncionarioCommandHandler(db, tenant).Handle(
+            new EditarFuncionarioCommand(id, "Ana", "Atendente",
+                HoraInicioTurno: new TimeOnly(8, 0), HoraFimTurno: new TimeOnly(18, 0)),
+            default);
+
+        var registro = Assert.Single(await db.RegistrosAuditoria
+            .Where(r => r.Acao == RegistroAuditoria.Acoes.FuncionarioEditado).ToListAsync());
+        Assert.Contains("turno", registro.Detalhes);
+    }
 }

@@ -19,7 +19,7 @@ public sealed class ListarFuncionariosQueryHandler(AppDbContext db, ITenantConte
             .AsNoTracking()
             .Where(f => query.IncluirInativos || f.Ativo)
             .OrderBy(f => f.Nome)
-            .Select(f => new { f.Id, f.Nome, f.Cargo, f.Descricao, f.Foto, f.UsuarioId, f.Ativo })
+            .Select(f => new { f.Id, f.Nome, f.Cargo, f.Descricao, f.Foto, f.UsuarioId, f.Ativo, f.HoraInicioTurno, f.HoraFimTurno })
             .ToListAsync(cancellationToken);
 
         // O Identity não é filtrado por empresa: o e-mail do usuário vinculado é buscado com filtro
@@ -41,7 +41,9 @@ public sealed class ListarFuncionariosQueryHandler(AppDbContext db, ITenantConte
                 f.Id, f.Nome, f.Cargo, f.Foto, f.UsuarioId,
                 f.UsuarioId is { } uid && emails.TryGetValue(uid, out var email) ? email : null,
                 f.Ativo,
-                f.Descricao))
+                f.Descricao,
+                f.HoraInicioTurno,
+                f.HoraFimTurno))
             .ToList();
     }
 }

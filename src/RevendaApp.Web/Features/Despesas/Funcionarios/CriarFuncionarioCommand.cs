@@ -8,4 +8,6 @@ public sealed record CriarFuncionarioCommand(
     string Cargo,
     string? Descricao = null,
     string? Foto = null,
-    Guid? UsuarioId = null) : ICommand<Guid>;
+    Guid? UsuarioId = null,
+    TimeOnly? HoraInicioTurno = null,
+    TimeOnly? HoraFimTurno = null) : ICommand<Guid>;

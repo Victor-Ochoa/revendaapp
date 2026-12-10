@@ -28,6 +28,7 @@ else
             <MudTh>Nome</MudTh>
             <MudTh>Cargo</MudTh>
             <MudTh>Usuário do sistema</MudTh>
+            <MudTh>Turno</MudTh>
             <MudTh>Status</MudTh>
             <MudTh>Ações</MudTh>
         </HeaderContent>
@@ -51,6 +52,7 @@ else
             </MudTd>
             <MudTd DataLabel="Cargo">@context.Cargo</MudTd>
             <MudTd DataLabel="Usuário do sistema">@(context.UsuarioEmail ?? "—")</MudTd>
+            <MudTd DataLabel="Turno">@(context.HoraInicioTurno is { } i && context.HoraFimTurno is { } f ? $"{i:HH\\:mm}-{f:HH\\:mm}" : "—")</MudTd>
             <MudTd DataLabel="Status">
                 <MudChip T="string" Size="Size.Small" Color="@(context.Ativo ? Color.Success : Color.Default)">
                     @(context.Ativo ? "Ativo" : "Inativo")
