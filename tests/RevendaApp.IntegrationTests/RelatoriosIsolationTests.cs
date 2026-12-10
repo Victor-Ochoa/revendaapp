@@ -146,6 +146,46 @@ public class RelatoriosIsolationTests(DatabaseFixture fixture) : IClassFixture<D
     }
 
     [Fact]
+    public async Task Relatorio_por_funcionario_nao_mostra_venda_de_outra_empresa()
+    {
+        var (clienteA, produtoA) = await CriarBaseAsync(_empresaA, "A");
+        var (clienteB, produtoB) = await CriarBaseAsync(_empresaB, "B");
+
+        Guid funcionarioA;
+        await using (var dbA = fixture.CreateDbContext(_empresaA))
+        {
+            var funcionario = new Funcionario("Ana da A", "Atendente");
+            dbA.Funcionarios.Add(funcionario);
+            var venda = new Venda(clienteA, FormaPagamento.Pix, new DateTime(2026, 11, 5, 12, 0, 0, DateTimeKind.Utc));
+            venda.AdicionarItem(produtoA, 1, 100m, 60m);
+            venda.DefinirFuncionario(funcionario.Id);
+            dbA.Vendas.Add(venda);
+            await dbA.SaveChangesAsync();
+            funcionarioA = funcionario.Id;
+        }
+
+        await using (var dbB = fixture.CreateDbContext(_empresaB))
+        {
+            var funcionario = new Funcionario("Bruno da B", "Atendente");
+            dbB.Funcionarios.Add(funcionario);
+            var venda = new Venda(clienteB, FormaPagamento.Pix, new DateTime(2026, 11, 6, 12, 0, 0, DateTimeKind.Utc));
+            venda.AdicionarItem(produtoB, 1, 200m, 120m);
+            venda.DefinirFuncionario(funcionario.Id);
+            dbB.Vendas.Add(venda);
+            await dbB.SaveChangesAsync();
+        }
+
+        await using var dbConsulta = fixture.CreateDbContext(_empresaA);
+        var resultado = await new ObterRelatorioVendasQueryHandler(dbConsulta, new FakeTenantContext(_empresaA))
+            .Handle(new ObterRelatorioVendasQuery(Novembro2026), CancellationToken.None);
+
+        // Controle positivo (a funcionária da A, 100) + isolamento (a venda de B não aparece).
+        var linha = Assert.Single(resultado.PorFuncionario);
+        Assert.Equal(funcionarioA, linha.FuncionarioId);
+        Assert.Equal(100m, linha.Faturamento);
+    }
+
+    [Fact]
     public async Task RelatorioFiado_de_A_nao_lista_cliente_de_B()
     {
         var (clienteA, produtoA) = await CriarBaseAsync(_empresaA, "A");
