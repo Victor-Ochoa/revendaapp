@@ -85,6 +85,52 @@ public class NovaVendaDialogTests
     }
 
     /// <summary>
+    /// Sem funcionário correspondente ao usuário logado, o seletor abre <b>vazio</b> — nunca
+    /// pré-selecionando o primeiro da lista. A lista chega ordenada por turno, então "o primeiro"
+    /// costuma ser outra pessoa: pré-selecionar por posição gravaria a venda no nome errado sem o
+    /// operador perceber (a modal não pergunta de novo).
+    /// </summary>
+    [Fact]
+    public async Task Vendedor_nao_e_preselecionado_quando_ninguem_da_lista_e_o_usuario_logado()
+    {
+        await using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.Services.AddMudServices();
+        var sender = new SenderQueRecusaVenda(falhar: false, usuarioLogadoNaLista: false);
+        ctx.Services.AddSingleton<ISender>(sender);
+        ctx.Services.AddSingleton(new VendasAtualizadasNotifier());
+
+        var (_, dialogo) = RenderDialogo(ctx);
+
+        dialogo.Find("button.mud-button-filled").Click();
+
+        sender.EsperarVendaEnviada();
+        Assert.Null(sender.FuncionarioEnviado);
+    }
+
+    /// <summary>
+    /// Controle positivo: quando o usuário logado está na lista, ele é o pré-selecionado — a
+    /// asserção de "vazio" acima não passa por vacuidade (o seletor não fica sempre vazio).
+    /// </summary>
+    [Fact]
+    public async Task Vendedor_preselecionado_e_o_funcionario_do_usuario_logado()
+    {
+        await using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.Services.AddMudServices();
+        var sender = new SenderQueRecusaVenda(falhar: false, usuarioLogadoNaLista: true);
+        ctx.Services.AddSingleton<ISender>(sender);
+        ctx.Services.AddSingleton(new VendasAtualizadasNotifier());
+
+        var (_, dialogo) = RenderDialogo(ctx);
+
+        dialogo.Find("button.mud-button-filled").Click();
+
+        sender.EsperarVendaEnviada();
+        Assert.Equal(SenderQueRecusaVenda.FuncionarioDoUsuarioLogado, sender.FuncionarioEnviado);
+    }
+
+    /// <summary>
     /// Renderiza o diálogo dentro de um <c>MudDialogProvider</c> real (é ele que fornece o
     /// <see cref="IMudDialogInstance"/> por cascata). O cliente inicial é pré-selecionado para que
     /// "Registrar Venda" fique habilitado — sem cliente a modal abre com a configuração bloqueada.
@@ -122,22 +168,37 @@ public class NovaVendaDialogTests
     /// produto válidos (a modal precisa deles para liberar a configuração) e, na gravação, ou lança
     /// a recusa de negócio, ou devolve uma venda registrada.
     /// </summary>
-    private sealed class SenderQueRecusaVenda(bool falhar = true) : ISender
+    private sealed class SenderQueRecusaVenda(bool falhar = true, bool usuarioLogadoNaLista = true) : ISender
     {
         public static readonly Guid ClienteId = Guid.Parse("22222222-2222-2222-2222-222222222222");
         public static readonly Guid ProdutoId = Guid.Parse("33333333-3333-3333-3333-333333333333");
 
+        /// <summary>Primeiro da lista (fora do turno), e o funcionário do usuário logado.</summary>
+        public static readonly Guid FuncionarioForaDoTurno = Guid.Parse("77777777-7777-7777-7777-777777777777");
+
+        public static readonly Guid FuncionarioDoUsuarioLogado = Guid.Parse("88888888-8888-8888-8888-888888888888");
+
+        private readonly TaskCompletionSource _vendaEnviada = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         /// <summary>Quantas vezes o handler de registro de venda foi acionado (prova que o clique enviou).</summary>
         public int VendasTentadas { get; private set; }
+
+        /// <summary>Funcionário que a modal enviou no comando de venda.</summary>
+        public Guid? FuncionarioEnviado { get; private set; }
+
+        public void EsperarVendaEnviada() =>
+            Assert.True(_vendaEnviada.Task.Wait(TimeSpan.FromSeconds(5)), "A modal não enviou a venda.");
 
         public ValueTask<TResponse> Send<TResponse>(IRequest<TResponse> request, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException("A modal usa as sobrecargas IQuery e ICommand.");
 
         public ValueTask<TResponse> Send<TResponse>(ICommand<TResponse> command, CancellationToken cancellationToken = default)
         {
-            if (command is RegistrarVendaCommand)
+            if (command is RegistrarVendaCommand venda)
             {
                 VendasTentadas++;
+                FuncionarioEnviado = venda.FuncionarioId;
+                _vendaEnviada.TrySetResult();
 
                 return falhar
                     ? throw new InvalidOperationException(MensagemDeNegocio)
@@ -164,10 +225,14 @@ public class NovaVendaDialogTests
                 case ObterPrecosPersonalizadosQuery:
                     return ValueTask.FromResult((TResponse)(object)new Dictionary<Guid, decimal>());
 
+                // Fora do turno vem primeiro (a ordenação real põe quem está no turno no topo, e o
+                // usuário logado pode não estar em turno) — a modal não pode pré-selecionar por posição.
                 case RevendaApp.Web.Features.Despesas.Funcionarios.ListarFuncionariosQuery:
                     return ValueTask.FromResult((TResponse)(object)new List<RevendaApp.Web.Features.Despesas.Funcionarios.FuncionarioListItem>
                     {
-                        new(Guid.NewGuid(), "Ana", "Atendente", null, null, null, true, EhUsuarioAtual: true),
+                        new(FuncionarioForaDoTurno, "Bruno Fora do Turno", "Atendente", null, null, null, true),
+                        new(FuncionarioDoUsuarioLogado, "Ana Logada", "Atendente", null, null, null, true,
+                            EhUsuarioAtual: usuarioLogadoNaLista),
                     });
 
                 default:
