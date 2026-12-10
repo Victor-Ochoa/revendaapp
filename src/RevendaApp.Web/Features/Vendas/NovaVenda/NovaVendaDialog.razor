@@ -1,5 +1,6 @@
 @using RevendaApp.Domain.Enums
 @using RevendaApp.Web.Common
+@using RevendaApp.Web.Features.Despesas.Funcionarios
 @using RevendaApp.Web.Features.Estoque.Listar
 @using RevendaApp.Web.Features.Vendas.NovaVenda
 @using FluentValidation
@@ -53,6 +54,15 @@
             <MudMask @bind-Value="_telefoneNovoCliente" Label="Telefone" Mask="MascaraTelefoneMask" Variant="Variant.Outlined" Class="mb-2" Placeholder="@MascaraTelefone" HelperText="Inclua o DDD — é o que identifica o cliente" />
             <MudTextField T="string" @bind-Value="_enderecoNovoCliente" Label="Endereço" Variant="Variant.Outlined" Class="mb-4" Required="true" />
         }
+
+        <MudSelect T="Guid?" @bind-Value="_funcionarioId" Label="Funcionário que fez a venda"
+                   Variant="Variant.Outlined" Class="mb-4" Disabled="_podeConfigurarVenda == false"
+                   HelperText="@(_funcionarios.Count == 0 ? "Cadastre funcionários em Configurações → Funcionários para identificar o vendedor." : null)">
+            @foreach (var f in _funcionarios)
+            {
+                <MudSelectItem T="Guid?" Value="@((Guid?)f.Id)">@f.Nome</MudSelectItem>
+            }
+        </MudSelect>
 
         <MudSelect T="FormaPagamento" @bind-Value="_formaPagamento" @bind-Value:after="OnFormaPagamentoMudou" Label="Forma de pagamento" Variant="Variant.Outlined" Class="mb-4" Disabled="_podeConfigurarVenda == false"
                    HelperText="Fiado adiciona o valor ao saldo do cliente. Gás do Povo usa o preço subsidiado.">
@@ -159,6 +169,8 @@
     private readonly List<ItemVendaEdit> _itens = [];
     private IReadOnlyList<ProdutoListItem> _produtos = [];
     private IReadOnlyDictionary<Guid, decimal> _precosPersonalizados = new Dictionary<Guid, decimal>();
+    private IReadOnlyList<FuncionarioListItem> _funcionarios = [];
+    private Guid? _funcionarioId;
     private string? _errorMessage;
     private bool _salvando;
 
@@ -178,6 +190,11 @@
     protected override async Task OnInitializedAsync()
     {
         _produtos = await Sender.Send(new ListarProdutosQuery());
+        _funcionarios = await Sender.Send(new ListarFuncionariosQuery(ParaVenda: true));
+        // Pré-seleciona o funcionário vinculado ao usuário logado; senão, o primeiro (que já vem
+        // priorizado pelo turno atual). Sem funcionários ativos, fica nulo (venda sem vendedor).
+        _funcionarioId = _funcionarios.FirstOrDefault(f => f.EhUsuarioAtual)?.Id
+                         ?? _funcionarios.FirstOrDefault()?.Id;
 
         // Pré-seleção vinda de fora (ex.: aviso de recompra na Home): carrega o cliente e dispara
         // o mesmo fluxo de quando o operador o escolhe no autocomplete (entrega, preços, itens).
@@ -360,7 +377,8 @@
                 _formaPagamento,
                 _desconto,
                 itens,
-                ValorEntrega: _valorEntrega);
+                ValorEntrega: _valorEntrega,
+                FuncionarioId: _funcionarioId);
 
             var result = await Sender.Send(command);
 

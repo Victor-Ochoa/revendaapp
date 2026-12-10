@@ -164,6 +164,12 @@ public class NovaVendaDialogTests
                 case ObterPrecosPersonalizadosQuery:
                     return ValueTask.FromResult((TResponse)(object)new Dictionary<Guid, decimal>());
 
+                case RevendaApp.Web.Features.Despesas.Funcionarios.ListarFuncionariosQuery:
+                    return ValueTask.FromResult((TResponse)(object)new List<RevendaApp.Web.Features.Despesas.Funcionarios.FuncionarioListItem>
+                    {
+                        new(Guid.NewGuid(), "Ana", "Atendente", null, null, null, true, EhUsuarioAtual: true),
+                    });
+
                 default:
                     throw new NotSupportedException($"Consulta não esperada no teste: {query.GetType().Name}.");
             }

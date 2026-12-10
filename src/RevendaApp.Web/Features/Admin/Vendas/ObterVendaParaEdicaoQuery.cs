@@ -21,7 +21,8 @@ public sealed record ObterVendaParaEdicaoResult(
     decimal ValorEntrega,
     decimal SaldoDevedor,
     IReadOnlyList<VendaItemEdicao> Itens,
-    DateTime DataHora);
+    DateTime DataHora,
+    Guid? FuncionarioId = null);
 
 public sealed record VendaItemEdicao(
     Guid ProdutoId,

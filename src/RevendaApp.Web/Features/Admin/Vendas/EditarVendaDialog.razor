@@ -1,6 +1,7 @@
 @using RevendaApp.Domain.Enums
 @using RevendaApp.Web.Common
 @using RevendaApp.Web.Features.Admin.Vendas
+@using RevendaApp.Web.Features.Despesas.Funcionarios
 @using RevendaApp.Web.Features.Estoque.Listar
 @using RevendaApp.Web.Features.Vendas.NovaVenda
 @using FluentValidation
@@ -23,6 +24,15 @@
             </MudAlert>
 
             <MudText Typo="Typo.body2" Class="mb-2">Data da venda: @_venda.DataHora.ToString("dd/MM/yyyy HH:mm")</MudText>
+
+            <MudSelect T="Guid?" @bind-Value="_funcionarioId" Label="Funcionário que fez a venda"
+                       Variant="Variant.Outlined" Class="mb-4"
+                       HelperText="@(_funcionarios.Count == 0 ? "Cadastre funcionários em Configurações → Funcionários para identificar o vendedor." : null)">
+                @foreach (var f in _funcionarios)
+                {
+                    <MudSelectItem T="Guid?" Value="@((Guid?)f.Id)">@f.Nome</MudSelectItem>
+                }
+            </MudSelect>
 
             <MudSelect T="FormaPagamento" @bind-Value="_formaPagamento" @bind-Value:after="OnFormaPagamentoMudou" Label="Forma de pagamento" Variant="Variant.Outlined" Class="mb-4"
                    HelperText="Fiado adiciona o valor ao saldo do cliente. Gás do Povo usa o preço subsidiado.">
@@ -95,6 +105,8 @@
     private readonly List<ItemVendaEdit> _itens = [];
     private IReadOnlyList<ProdutoListItem> _produtos = [];
     private IReadOnlyDictionary<Guid, decimal> _precosPersonalizados = new Dictionary<Guid, decimal>();
+    private IReadOnlyList<FuncionarioListItem> _funcionarios = [];
+    private Guid? _funcionarioId;
     private string? _errorMessage;
     private bool _salvando;
 
@@ -112,6 +124,9 @@
         _formaPagamento = _venda.FormaPagamento;
         _desconto = _venda.Desconto;
         _valorEntrega = _venda.ValorEntrega;
+        _funcionarioId = _venda.FuncionarioId;
+
+        _funcionarios = await Sender.Send(new ListarFuncionariosQuery(ParaVenda: true));
 
         foreach (var item in _venda.Itens)
         {
@@ -179,7 +194,8 @@
                 _formaPagamento,
                 _desconto,
                 itens,
-                _valorEntrega);
+                _valorEntrega,
+                _funcionarioId);
 
             var result = await Sender.Send(command);
 
