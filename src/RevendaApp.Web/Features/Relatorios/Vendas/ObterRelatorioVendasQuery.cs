@@ -5,8 +5,12 @@ using RevendaApp.Web.Common.Relatorios;
 
 namespace RevendaApp.Web.Features.Relatorios.Vendas;
 
-/// <summary>Faturamento, lucro, desconto e ticket do mês, por dia e por forma de pagamento.</summary>
-public sealed record ObterRelatorioVendasQuery(PeriodoMes Periodo) : IQuery<RelatorioVendasResult>;
+/// <summary>
+/// Faturamento, lucro, desconto e ticket do mês, por dia, por forma de pagamento e por
+/// funcionário. <see cref="FuncionarioId"/> filtra todos os agregados (nulo = todos).
+/// </summary>
+public sealed record ObterRelatorioVendasQuery(PeriodoMes Periodo, Guid? FuncionarioId = null)
+    : IQuery<RelatorioVendasResult>;
 
 public sealed record RelatorioVendasResult(
     PeriodoMes Periodo,
@@ -16,6 +20,16 @@ public sealed record RelatorioVendasResult(
     decimal LucroTotal,
     decimal DescontoTotal,
     int QuantidadeVendas,
+    decimal TicketMedio,
+    IReadOnlyList<VendaPorFuncionario> PorFuncionario);
+
+public sealed record VendaPorFuncionario(
+    Guid? FuncionarioId,
+    string Nome,
+    int Quantidade,
+    decimal Faturamento,
+    decimal Lucro,
+    decimal Desconto,
     decimal TicketMedio);
 
 /// <summary>Um dia do mês. O lucro segue <c>VendaLucro.Reconhecido</c> (fiado só na proporção paga).</summary>

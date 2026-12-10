@@ -77,6 +77,41 @@ public class FuncionariosHandlerTests
     }
 
     [Fact]
+    public async Task Validador_de_turno_aceita_ambos_ou_nenhum()
+    {
+        var criar = new CriarFuncionarioCommandValidator();
+        var editar = new EditarFuncionarioCommandValidator();
+
+        // Nenhum turno é o caso default do cadastro novo e do funcionário legado: precisa passar.
+        Assert.True((await criar.ValidateAsync(new CriarFuncionarioCommand("Ana", "Atendente"))).IsValid);
+        Assert.True((await editar.ValidateAsync(
+            new EditarFuncionarioCommand(Guid.NewGuid(), "Ana", "Atendente"))).IsValid);
+
+        // Ambos os horários também passam.
+        Assert.True((await criar.ValidateAsync(new CriarFuncionarioCommand("Ana", "Atendente",
+            HoraInicioTurno: new TimeOnly(8, 0), HoraFimTurno: new TimeOnly(18, 0)))).IsValid);
+        Assert.True((await editar.ValidateAsync(new EditarFuncionarioCommand(Guid.NewGuid(), "Ana", "Atendente",
+            HoraInicioTurno: new TimeOnly(8, 0), HoraFimTurno: new TimeOnly(18, 0)))).IsValid);
+    }
+
+    [Fact]
+    public async Task Validador_de_turno_recusa_um_horario_so_ou_iguais()
+    {
+        var criar = new CriarFuncionarioCommandValidator();
+        var editar = new EditarFuncionarioCommandValidator();
+
+        // Só um lado.
+        Assert.False((await criar.ValidateAsync(new CriarFuncionarioCommand("Ana", "Atendente",
+            HoraInicioTurno: new TimeOnly(8, 0)))).IsValid);
+        Assert.False((await editar.ValidateAsync(new EditarFuncionarioCommand(Guid.NewGuid(), "Ana", "Atendente",
+            HoraFimTurno: new TimeOnly(18, 0)))).IsValid);
+
+        // Início == fim.
+        Assert.False((await criar.ValidateAsync(new CriarFuncionarioCommand("Ana", "Atendente",
+            HoraInicioTurno: new TimeOnly(8, 0), HoraFimTurno: new TimeOnly(8, 0)))).IsValid);
+    }
+
+    [Fact]
     public async Task Edicao_que_muda_so_descricao_e_foto_do_funcionario_grava_auditoria()
     {
         using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
@@ -116,5 +151,39 @@ public class FuncionariosHandlerTests
         Assert.Contains(registros, r => r.Acao == RegistroAuditoria.Acoes.FuncionarioCriado && r.Detalhes.Contains("Fernanda"));
         Assert.Contains(registros, r => r.Acao == RegistroAuditoria.Acoes.FuncionarioInativado);
         Assert.All(registros, r => Assert.Equal(TenantTeste.EmpresaId, r.EmpresaId));
+    }
+
+    [Fact]
+    public async Task Cadastro_de_funcionario_grava_o_turno()
+    {
+        using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
+        var handler = new CriarFuncionarioCommandHandler(db, TenantTeste.Contexto());
+
+        var id = await handler.Handle(
+            new CriarFuncionarioCommand("Ana", "Atendente",
+                HoraInicioTurno: new TimeOnly(8, 0), HoraFimTurno: new TimeOnly(18, 0)),
+            CancellationToken.None);
+
+        var funcionario = await db.Funcionarios.SingleAsync(f => f.Id == id);
+        Assert.Equal(new TimeOnly(8, 0), funcionario.HoraInicioTurno);
+        Assert.Equal(new TimeOnly(18, 0), funcionario.HoraFimTurno);
+    }
+
+    [Fact]
+    public async Task Edicao_que_muda_so_o_turno_grava_auditoria()
+    {
+        using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
+        var tenant = TenantTeste.Contexto();
+        var id = await new CriarFuncionarioCommandHandler(db, tenant)
+            .Handle(new CriarFuncionarioCommand("Ana", "Atendente"), default);
+
+        await new EditarFuncionarioCommandHandler(db, tenant).Handle(
+            new EditarFuncionarioCommand(id, "Ana", "Atendente",
+                HoraInicioTurno: new TimeOnly(8, 0), HoraFimTurno: new TimeOnly(18, 0)),
+            default);
+
+        var registro = Assert.Single(await db.RegistrosAuditoria
+            .Where(r => r.Acao == RegistroAuditoria.Acoes.FuncionarioEditado).ToListAsync());
+        Assert.Contains("turno", registro.Detalhes);
     }
 }

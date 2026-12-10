@@ -86,4 +86,26 @@ public class ObterVendaParaEdicaoQueryHandlerTests
     // inexistente nem chega ao resultado. Nenhuma forma de reproduzir isso com o provider InMemory
     // (que mantém a integridade referencial da relação). O cenário análogo realmente possível —
     // produto removido na reversão de venda — está coberto em ReversaoVendaHelperTests.
+
+    [Fact]
+    public async Task Obter_venda_para_edicao_devolve_o_funcionario()
+    {
+        using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
+        var cliente = new Cliente("Maria Souza", "11988887777", "Rua A, 1");
+        var funcionario = new Funcionario("Ana", "Atendente");
+        db.Clientes.Add(cliente);
+        db.Funcionarios.Add(funcionario);
+
+        var venda = new Venda(cliente.Id, FormaPagamento.Dinheiro);
+        venda.AdicionarItem(Guid.NewGuid(), 1, 100m, 60m);
+        venda.DefinirFuncionario(funcionario.Id);
+        db.Vendas.Add(venda);
+        await db.SaveChangesAsync();
+
+        var handler = new ObterVendaParaEdicaoQueryHandler(db, TenantTeste.Contexto());
+        var result = await handler.Handle(new ObterVendaParaEdicaoQuery(venda.Id), CancellationToken.None);
+
+        Assert.NotNull(result);
+        Assert.Equal(funcionario.Id, result.FuncionarioId);
+    }
 }

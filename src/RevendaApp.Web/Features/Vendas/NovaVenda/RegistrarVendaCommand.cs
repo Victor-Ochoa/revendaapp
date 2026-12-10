@@ -25,6 +25,7 @@ public sealed record RegistrarVendaCommand(
     FormaPagamento FormaPagamento,
     decimal Desconto,
     IReadOnlyList<ItemVendaInput> Itens,
-    decimal ValorEntrega = 0m) : ICommand<RegistrarVendaResult>;
+    decimal ValorEntrega = 0m,
+    Guid? FuncionarioId = null) : ICommand<RegistrarVendaResult>;
 
 public sealed record RegistrarVendaResult(Guid VendaId, Guid ClienteId, decimal ValorTotal, decimal LucroTotal);

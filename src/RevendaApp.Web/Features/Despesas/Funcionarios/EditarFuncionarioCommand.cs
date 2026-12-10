@@ -9,4 +9,6 @@ public sealed record EditarFuncionarioCommand(
     string Cargo,
     string? Descricao = null,
     string? Foto = null,
-    Guid? UsuarioId = null) : ICommand<bool>;
+    Guid? UsuarioId = null,
+    TimeOnly? HoraInicioTurno = null,
+    TimeOnly? HoraFimTurno = null) : ICommand<bool>;

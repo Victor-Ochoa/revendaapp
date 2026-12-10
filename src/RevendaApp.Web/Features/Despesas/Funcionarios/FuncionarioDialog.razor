@@ -26,6 +26,14 @@
         </div>
         <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-4">Foto PNG/JPG, até 500KB.</MudText>
 
+        <div class="d-flex gap-2 mb-2">
+            <MudTimePicker @bind-Time="_horaInicio" Label="Início do turno (opcional)" Variant="Variant.Outlined" />
+            <MudTimePicker @bind-Time="_horaFim" Label="Fim do turno (opcional)" Variant="Variant.Outlined" />
+        </div>
+        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-4">
+            Usado para priorizar o funcionário do turno atual no seletor da venda. Preencha os dois ou nenhum.
+        </MudText>
+
         <MudSelect T="Guid?" @bind-Value="_usuarioId" Label="Usuário do sistema (opcional)"
                    Variant="Variant.Outlined" Clearable="true">
             @foreach (var usuario in _usuarios)
@@ -62,6 +70,8 @@
     private string? _descricao;
     private string? _foto;
     private Guid? _usuarioId;
+    private TimeSpan? _horaInicio;
+    private TimeSpan? _horaFim;
     private string? _errorMessage;
     private bool _salvando;
 
@@ -76,6 +86,8 @@
             _descricao = funcionario.Descricao;
             _foto = funcionario.Foto;
             _usuarioId = funcionario.UsuarioId;
+            _horaInicio = funcionario.HoraInicioTurno?.ToTimeSpan();
+            _horaFim = funcionario.HoraFimTurno?.ToTimeSpan();
         }
     }
 
@@ -110,12 +122,14 @@
             if (Funcionario is { } funcionario)
             {
                 await Sender.Send(new EditarFuncionarioCommand(
-                    funcionario.Id, _nome ?? string.Empty, _cargo ?? string.Empty, _descricao, _foto, _usuarioId));
+                    funcionario.Id, _nome ?? string.Empty, _cargo ?? string.Empty, _descricao, _foto, _usuarioId,
+                    ParaTimeOnly(_horaInicio), ParaTimeOnly(_horaFim)));
             }
             else
             {
                 await Sender.Send(new CriarFuncionarioCommand(
-                    _nome ?? string.Empty, _cargo ?? string.Empty, _descricao, _foto, _usuarioId));
+                    _nome ?? string.Empty, _cargo ?? string.Empty, _descricao, _foto, _usuarioId,
+                    ParaTimeOnly(_horaInicio), ParaTimeOnly(_horaFim)));
             }
 
             MudDialog.Close(DialogResult.Ok(true));
@@ -133,6 +147,10 @@
             _salvando = false;
         }
     }
+
+    /// <summary>O MudTimePicker trabalha com TimeSpan; o domínio guarda TimeOnly.</summary>
+    private static TimeOnly? ParaTimeOnly(TimeSpan? valor) =>
+        valor is { } v ? TimeOnly.FromTimeSpan(v) : null;
 
     private void Cancelar() => MudDialog.Cancel();
 }

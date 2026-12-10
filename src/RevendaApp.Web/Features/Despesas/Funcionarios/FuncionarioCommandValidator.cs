@@ -18,6 +18,10 @@ public sealed class CriarFuncionarioCommandValidator : AbstractValidator<CriarFu
         RuleFor(x => x.Foto)
             .Must(f => f is null || f.Length <= LimiteFotoFuncionario.TamanhoMaximoFoto)
             .WithMessage("A foto deve ter no máximo ~500KB.");
+        RuleFor(x => x).Must(x => x.HoraInicioTurno is null == x.HoraFimTurno is null)
+            .WithMessage("Informe o início e o fim do turno, ou nenhum dos dois.");
+        RuleFor(x => x).Must(x => x.HoraInicioTurno is null || x.HoraInicioTurno != x.HoraFimTurno)
+            .WithMessage("O início e o fim do turno não podem ser iguais.");
     }
 }
 
@@ -32,5 +36,9 @@ public sealed class EditarFuncionarioCommandValidator : AbstractValidator<Editar
         RuleFor(x => x.Foto)
             .Must(f => f is null || f.Length <= LimiteFotoFuncionario.TamanhoMaximoFoto)
             .WithMessage("A foto deve ter no máximo ~500KB.");
+        RuleFor(x => x).Must(x => x.HoraInicioTurno is null == x.HoraFimTurno is null)
+            .WithMessage("Informe o início e o fim do turno, ou nenhum dos dois.");
+        RuleFor(x => x).Must(x => x.HoraInicioTurno is null || x.HoraInicioTurno != x.HoraFimTurno)
+            .WithMessage("O início e o fim do turno não podem ser iguais.");
     }
 }

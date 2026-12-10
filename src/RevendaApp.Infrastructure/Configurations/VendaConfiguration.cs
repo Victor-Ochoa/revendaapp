@@ -31,6 +31,13 @@ public class VendaConfiguration : IEntityTypeConfiguration<Venda>
         // VendedorId é apenas registro (guid do usuário autenticado que registrou a venda), sem FK.
         builder.Property(v => v.VendedorId).IsRequired(false);
 
+        // Funcionário que fez a venda (FK real; opcional para vendas históricas).
+        builder.Property(v => v.FuncionarioId).IsRequired(false);
+        builder.HasOne(v => v.Funcionario)
+            .WithMany()
+            .HasForeignKey(v => v.FuncionarioId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         // Exclusão lógica: venda excluída permanece no banco (para não quebrar referências), mas
         // deixa de contar nas queries e no dashboard.
         builder.Property(v => v.ExcluidaEm).IsRequired(false);

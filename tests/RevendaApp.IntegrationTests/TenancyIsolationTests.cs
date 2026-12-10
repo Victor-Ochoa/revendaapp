@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 
+using RevendaApp.Domain.Entities;
 using RevendaApp.Domain.Enums;
 using RevendaApp.Infrastructure;
 using RevendaApp.IntegrationTests.TestHelpers;
@@ -550,5 +551,43 @@ public class TenancyIsolationTests(DatabaseFixture fixture) : IClassFixture<Data
                 CancellationToken.None);
 
         return produtoId;
+    }
+
+    [Fact]
+    public async Task Venda_da_empresa_A_recusa_funcionario_da_empresa_B()
+    {
+        // Funcionário criado na empresa B (contexto tenant-bound de B).
+        Guid funcionarioB;
+        using (var dbB = fixture.CreateDbContext(_empresaB))
+        {
+            var funcionario = new Funcionario("Funcionária da B", "Atendente");
+            dbB.Funcionarios.Add(funcionario);
+            await dbB.SaveChangesAsync();
+            funcionarioB = funcionario.Id;
+        }
+
+        // Produto da empresa A (contexto tenant-bound de A).
+        Guid produtoA;
+        using (var dbA = fixture.CreateDbContext(_empresaA))
+        {
+            var produto = new Produto("Botijão A", TipoProduto.Gas, 100m, 60m, 5);
+            dbA.Produtos.Add(produto);
+            await dbA.SaveChangesAsync();
+            produtoA = produto.Id;
+        }
+
+        // Valida uma venda da empresa A apontando para o funcionário de B: o DbSet filtrado por
+        // tenant não enxerga o funcionário, então o validador recusa.
+        using var dbValidacao = fixture.CreateDbContext(_empresaA);
+        var validator = new RevendaApp.Web.Features.Vendas.NovaVenda.RegistrarVendaCommandValidator(dbValidacao);
+        var command = new RevendaApp.Web.Features.Vendas.NovaVenda.RegistrarVendaCommand(
+            null, "Cliente A", "11944443333", "Rua A, 1", FormaPagamento.Dinheiro, 0m,
+            [new RevendaApp.Web.Features.Vendas.NovaVenda.ItemVendaInput(produtoA, 1)],
+            FuncionarioId: funcionarioB);
+
+        var resultado = await validator.ValidateAsync(command);
+
+        Assert.False(resultado.IsValid);
+        Assert.Contains(resultado.Errors, e => e.ErrorMessage.Contains("funcionário"));
     }
 }

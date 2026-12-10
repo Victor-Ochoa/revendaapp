@@ -42,6 +42,49 @@ public class EditarVendaCommandValidatorTests
     }
 
     [Fact]
+    public async Task Edicao_aceita_funcionario_inativo_que_ja_era_o_da_venda()
+    {
+        using var db = await CriarContextoAsync();
+        var venda = db.Vendas.Single();
+        var produto = db.Produtos.Single();
+        var funcionario = new Funcionario("Ana", "Atendente");
+        funcionario.Desativar();
+        db.Funcionarios.Add(funcionario);
+        venda.DefinirFuncionario(funcionario.Id);
+        await db.SaveChangesAsync();
+        var validator = new EditarVendaCommandValidator(db);
+
+        // O funcionário da venda foi desativado depois: editar a venda (sem trocar o vendedor)
+        // não pode ser bloqueado, senão a venda fica impossível de corrigir.
+        var result = await validator.ValidateAsync(new EditarVendaCommand(
+            venda.Id, FormaPagamento.Dinheiro, 0m, [new ItemVendaInput(produto.Id, 1)],
+            FuncionarioId: funcionario.Id));
+
+        Assert.True(result.IsValid);
+    }
+
+    [Fact]
+    public async Task Edicao_recusa_trocar_para_funcionario_inativo()
+    {
+        using var db = await CriarContextoAsync();
+        var venda = db.Vendas.Single();
+        var produto = db.Produtos.Single();
+        var ativo = new Funcionario("Ana", "Atendente");
+        var inativo = new Funcionario("Bruno", "Atendente");
+        inativo.Desativar();
+        db.Funcionarios.AddRange(ativo, inativo);
+        venda.DefinirFuncionario(ativo.Id);
+        await db.SaveChangesAsync();
+        var validator = new EditarVendaCommandValidator(db);
+
+        var result = await validator.ValidateAsync(new EditarVendaCommand(
+            venda.Id, FormaPagamento.Dinheiro, 0m, [new ItemVendaInput(produto.Id, 1)],
+            FuncionarioId: inativo.Id));
+
+        Assert.False(result.IsValid);
+    }
+
+    [Fact]
     public async Task Validate_DeveSerInvalido_QuandoSemItens()
     {
         using var db = await CriarContextoAsync();

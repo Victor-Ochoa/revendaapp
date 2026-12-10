@@ -26,6 +26,12 @@ public class Funcionario
     /// <summary>Usuário do sistema vinculado (opcional). Validado por empresa no handler.</summary>
     public Guid? UsuarioId { get; private set; }
 
+    /// <summary>Início do turno (hora local da empresa), opcional. Sem turno não entra na priorização.</summary>
+    public TimeOnly? HoraInicioTurno { get; private set; }
+
+    /// <summary>Fim do turno, opcional. Pode ser menor que o início (turno cruza a meia-noite).</summary>
+    public TimeOnly? HoraFimTurno { get; private set; }
+
     public bool Ativo { get; private set; }
     public DateTime CriadoEm { get; private set; }
 
@@ -55,6 +61,23 @@ public class Funcionario
     }
 
     public void VincularUsuario(Guid? usuarioId) => UsuarioId = usuarioId;
+
+    /// <summary>Define o turno (ambos os horários) ou o limpa (nenhum). Nunca aceita só um lado.</summary>
+    public void DefinirTurno(TimeOnly? inicio, TimeOnly? fim)
+    {
+        if (inicio is null != (fim is null))
+        {
+            throw new ArgumentException("Informe o início e o fim do turno, ou nenhum dos dois.");
+        }
+
+        if (inicio is not null && inicio == fim)
+        {
+            throw new ArgumentException("O início e o fim do turno não podem ser iguais.", nameof(fim));
+        }
+
+        HoraInicioTurno = inicio;
+        HoraFimTurno = fim;
+    }
 
     public void Ativar() => Ativo = true;
 

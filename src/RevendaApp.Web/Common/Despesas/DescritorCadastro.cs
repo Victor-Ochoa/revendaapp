@@ -34,7 +34,10 @@ internal static class DescritorCadastro
         $"\"{funcionario.Nome}\" — {funcionario.Cargo}"
         + (funcionario.Descricao is { Length: > 0 } descricao ? $" | {descricao}" : string.Empty)
         + (funcionario.UsuarioId is { } usuarioId ? $" | usuário {usuarioId}" : " | sem usuário")
-        + (string.IsNullOrEmpty(funcionario.Foto) ? " | sem foto" : " | com foto");
+        + (string.IsNullOrEmpty(funcionario.Foto) ? " | sem foto" : " | com foto")
+        + (funcionario.HoraInicioTurno is { } inicio && funcionario.HoraFimTurno is { } fim
+            ? $" | turno {inicio:HH\\:mm}-{fim:HH\\:mm}"
+            : " | sem turno");
 
     public static string TipoDespesa(TipoDespesa tipo) =>
         $"\"{tipo.Nome}\" | vínculo {VinculoDespesaHelper.Rotulo(tipo.Vinculo)}";

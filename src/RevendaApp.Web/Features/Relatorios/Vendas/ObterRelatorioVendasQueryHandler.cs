@@ -29,7 +29,8 @@ public sealed class ObterRelatorioVendasQueryHandler(AppDbContext db, ITenantCon
             .Include(v => v.Itens)
             .Where(v => v.ExcluidaEm == null
                         && v.DataHora >= periodo.InicioUtc
-                        && v.DataHora < periodo.FimUtc)
+                        && v.DataHora < periodo.FimUtc
+                        && (query.FuncionarioId == null || v.FuncionarioId == query.FuncionarioId))
             .ToListAsync(cancellationToken);
 
         // Agrupar em memória: o EF não traduz TimeZoneInfo.
@@ -53,6 +54,32 @@ public sealed class ObterRelatorioVendasQueryHandler(AppDbContext db, ITenantCon
         var faturamentoTotal = vendas.Sum(v => v.ValorTotal);
         var quantidade = vendas.Count;
 
+        // Nomes: consulta tenant-bound incluindo inativos (histórico). Venda sem funcionário ->
+        // "Não informado" (bucket que mantém a soma dos faturamentos igual ao total).
+        var funcionarioIds = vendas
+            .Where(v => v.FuncionarioId is not null)
+            .Select(v => v.FuncionarioId!.Value)
+            .Distinct()
+            .ToList();
+        var nomes = funcionarioIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await db.Funcionarios.AsNoTracking()
+                .Where(f => funcionarioIds.Contains(f.Id))
+                .ToDictionaryAsync(f => f.Id, f => f.Nome, cancellationToken);
+
+        var porFuncionario = vendas
+            .GroupBy(v => v.FuncionarioId)
+            .Select(g => new VendaPorFuncionario(
+                g.Key,
+                g.Key is { } id ? nomes.GetValueOrDefault(id, "Funcionário removido") : "Não informado",
+                g.Count(),
+                g.Sum(v => v.ValorTotal),
+                VendaLucro.Reconhecido(g),
+                g.Sum(v => v.Desconto),
+                g.Sum(v => v.ValorTotal) / g.Count()))
+            .OrderByDescending(x => x.Faturamento)
+            .ToList();
+
         return new RelatorioVendasResult(
             periodo,
             porDia,
@@ -61,6 +88,7 @@ public sealed class ObterRelatorioVendasQueryHandler(AppDbContext db, ITenantCon
             VendaLucro.Reconhecido(vendas),
             vendas.Sum(v => v.Desconto),
             quantidade,
-            quantidade == 0 ? 0m : faturamentoTotal / quantidade);
+            quantidade == 0 ? 0m : faturamentoTotal / quantidade,
+            porFuncionario);
     }
 }

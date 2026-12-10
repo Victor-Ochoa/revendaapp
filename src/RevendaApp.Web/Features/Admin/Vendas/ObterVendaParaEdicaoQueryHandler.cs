@@ -49,6 +49,7 @@ public sealed class ObterVendaParaEdicaoQueryHandler(AppDbContext db, ITenantCon
             venda.ValorEntrega,
             venda.Cliente?.SaldoDevedor ?? 0m,
             itens,
-            BrasilTimeZone.ParaBrasilia(venda.DataHora));
+            BrasilTimeZone.ParaBrasilia(venda.DataHora),
+            venda.FuncionarioId);
     }
 }

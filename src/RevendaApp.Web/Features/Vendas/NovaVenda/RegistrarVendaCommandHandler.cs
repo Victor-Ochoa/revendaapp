@@ -93,6 +93,7 @@ public sealed class RegistrarVendaCommandHandler(AppDbContext db, ITenantContext
 
         var venda = new Venda(cliente.Id, command.FormaPagamento, dataHora);
         venda.DefinirVendedor(vendedorId);
+        venda.DefinirFuncionario(command.FuncionarioId);
 
         foreach (var itemInput in command.Itens)
         {

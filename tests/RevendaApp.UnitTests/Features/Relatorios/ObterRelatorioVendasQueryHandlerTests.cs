@@ -45,6 +45,72 @@ public class ObterRelatorioVendasQueryHandlerTests
     }
 
     [Fact]
+    public async Task Vendas_agrupa_por_funcionario_e_soma_o_nao_informado()
+    {
+        var (db, cliente, produto) = await CriarBaseAsync();
+        var ana = new Funcionario("Ana", "Atendente");
+        db.Funcionarios.Add(ana);
+        var comFuncionario = NovaVenda(cliente, produto, FormaPagamento.Pix, 100m,
+            new DateTime(2026, 11, 5, 12, 0, 0, DateTimeKind.Utc));
+        comFuncionario.DefinirFuncionario(ana.Id);
+        db.Vendas.Add(comFuncionario);
+        db.Vendas.Add(NovaVenda(cliente, produto, FormaPagamento.Pix, 50m,
+            new DateTime(2026, 11, 6, 12, 0, 0, DateTimeKind.Utc)));
+        await db.SaveChangesAsync();
+        var handler = new ObterRelatorioVendasQueryHandler(db, TenantTeste.Contexto());
+
+        var resultado = await handler.Handle(new ObterRelatorioVendasQuery(Novembro2026), CancellationToken.None);
+
+        Assert.Equal(100m, resultado.PorFuncionario.Single(x => x.FuncionarioId == ana.Id).Faturamento);
+        Assert.Equal(50m, resultado.PorFuncionario.Single(x => x.FuncionarioId is null).Faturamento);
+        Assert.Equal("Não informado", resultado.PorFuncionario.Single(x => x.FuncionarioId is null).Nome);
+        Assert.Equal(resultado.FaturamentoTotal, resultado.PorFuncionario.Sum(x => x.Faturamento));
+    }
+
+    [Fact]
+    public async Task Funcionario_inativo_com_venda_no_periodo_aparece_no_relatorio()
+    {
+        var (db, cliente, produto) = await CriarBaseAsync();
+        var ana = new Funcionario("Ana", "Atendente");
+        ana.Desativar();
+        db.Funcionarios.Add(ana);
+        var venda = NovaVenda(cliente, produto, FormaPagamento.Pix, 100m,
+            new DateTime(2026, 11, 5, 12, 0, 0, DateTimeKind.Utc));
+        venda.DefinirFuncionario(ana.Id);
+        db.Vendas.Add(venda);
+        await db.SaveChangesAsync();
+        var handler = new ObterRelatorioVendasQueryHandler(db, TenantTeste.Contexto());
+
+        var resultado = await handler.Handle(new ObterRelatorioVendasQuery(Novembro2026), CancellationToken.None);
+
+        var linha = Assert.Single(resultado.PorFuncionario);
+        Assert.Equal("Ana", linha.Nome);
+        Assert.Equal(100m, linha.Faturamento);
+    }
+
+    [Fact]
+    public async Task Filtro_por_funcionario_afeta_todos_os_agregados()
+    {
+        var (db, cliente, produto) = await CriarBaseAsync();
+        var ana = new Funcionario("Ana", "Atendente");
+        db.Funcionarios.Add(ana);
+        var v1 = NovaVenda(cliente, produto, FormaPagamento.Pix, 100m,
+            new DateTime(2026, 11, 5, 12, 0, 0, DateTimeKind.Utc));
+        v1.DefinirFuncionario(ana.Id);
+        db.Vendas.Add(v1);
+        db.Vendas.Add(NovaVenda(cliente, produto, FormaPagamento.Pix, 50m,
+            new DateTime(2026, 11, 6, 12, 0, 0, DateTimeKind.Utc)));
+        await db.SaveChangesAsync();
+        var handler = new ObterRelatorioVendasQueryHandler(db, TenantTeste.Contexto());
+
+        var resultado = await handler.Handle(new ObterRelatorioVendasQuery(Novembro2026, ana.Id), CancellationToken.None);
+
+        Assert.Equal(100m, resultado.FaturamentoTotal);
+        Assert.Equal(1, resultado.QuantidadeVendas);
+        Assert.Single(resultado.PorFuncionario);
+    }
+
+    [Fact]
     public async Task Vendas_nao_reconhece_lucro_de_fiado_em_aberto()
     {
         var (db, cliente, produto) = await CriarBaseAsync();
