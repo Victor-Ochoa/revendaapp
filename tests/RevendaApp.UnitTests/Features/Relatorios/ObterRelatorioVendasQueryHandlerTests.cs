@@ -68,6 +68,27 @@ public class ObterRelatorioVendasQueryHandlerTests
     }
 
     [Fact]
+    public async Task Funcionario_inativo_com_venda_no_periodo_aparece_no_relatorio()
+    {
+        var (db, cliente, produto) = await CriarBaseAsync();
+        var ana = new Funcionario("Ana", "Atendente");
+        ana.Desativar();
+        db.Funcionarios.Add(ana);
+        var venda = NovaVenda(cliente, produto, FormaPagamento.Pix, 100m,
+            new DateTime(2026, 11, 5, 12, 0, 0, DateTimeKind.Utc));
+        venda.DefinirFuncionario(ana.Id);
+        db.Vendas.Add(venda);
+        await db.SaveChangesAsync();
+        var handler = new ObterRelatorioVendasQueryHandler(db, TenantTeste.Contexto());
+
+        var resultado = await handler.Handle(new ObterRelatorioVendasQuery(Novembro2026), CancellationToken.None);
+
+        var linha = Assert.Single(resultado.PorFuncionario);
+        Assert.Equal("Ana", linha.Nome);
+        Assert.Equal(100m, linha.Faturamento);
+    }
+
+    [Fact]
     public async Task Filtro_por_funcionario_afeta_todos_os_agregados()
     {
         var (db, cliente, produto) = await CriarBaseAsync();

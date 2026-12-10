@@ -126,7 +126,10 @@
         _valorEntrega = _venda.ValorEntrega;
         _funcionarioId = _venda.FuncionarioId;
 
-        _funcionarios = await Sender.Send(new ListarFuncionariosQuery(ParaVenda: true));
+        // Inclui inativos: o funcionário já gravado na venda pode ter sido desativado depois, e o
+        // seletor precisa mostrá-lo (senão o campo aparece em branco e o operador não consegue
+        // re-salvar a venda sem trocar o vendedor).
+        _funcionarios = await Sender.Send(new ListarFuncionariosQuery(IncluirInativos: true, ParaVenda: true));
 
         foreach (var item in _venda.Itens)
         {

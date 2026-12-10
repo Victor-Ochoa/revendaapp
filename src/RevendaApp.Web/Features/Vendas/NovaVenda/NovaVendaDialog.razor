@@ -191,10 +191,10 @@
     {
         _produtos = await Sender.Send(new ListarProdutosQuery());
         _funcionarios = await Sender.Send(new ListarFuncionariosQuery(ParaVenda: true));
-        // Pré-seleciona o funcionário vinculado ao usuário logado; senão, o primeiro (que já vem
-        // priorizado pelo turno atual). Sem funcionários ativos, fica nulo (venda sem vendedor).
-        _funcionarioId = _funcionarios.FirstOrDefault(f => f.EhUsuarioAtual)?.Id
-                         ?? _funcionarios.FirstOrDefault()?.Id;
+        // Pré-seleciona SÓ o funcionário vinculado ao usuário logado. Sem vínculo, fica nulo e o
+        // operador escolhe — pré-selecionar o primeiro da lista atribuiria a venda a alguém que
+        // não a fez, poluindo o relatório por funcionário.
+        _funcionarioId = _funcionarios.FirstOrDefault(f => f.EhUsuarioAtual)?.Id;
 
         // Pré-seleção vinda de fora (ex.: aviso de recompra na Home): carrega o cliente e dispara
         // o mesmo fluxo de quando o operador o escolhe no autocomplete (entrega, preços, itens).
