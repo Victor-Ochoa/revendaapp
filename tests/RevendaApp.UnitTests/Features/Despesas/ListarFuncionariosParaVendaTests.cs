@@ -9,6 +9,8 @@ namespace RevendaApp.UnitTests.Features.Despesas;
 
 public class ListarFuncionariosParaVendaTests
 {
+    private static readonly string[] NomesEmOrdemAlfabetica = ["Ana", "Zuleica"];
+
     [Fact]
     public async Task ParaVenda_coloca_quem_esta_no_turno_primeiro()
     {
@@ -57,6 +59,6 @@ public class ListarFuncionariosParaVendaTests
         var handler = new ListarFuncionariosQueryHandler(db, TenantTeste.Contexto());
         var lista = await handler.Handle(new ListarFuncionariosQuery(), CancellationToken.None);
 
-        Assert.Equal(new[] { "Ana", "Zuleica" }, lista.Select(x => x.Nome));
+        Assert.Equal(NomesEmOrdemAlfabetica, lista.Select(x => x.Nome));
     }
 }

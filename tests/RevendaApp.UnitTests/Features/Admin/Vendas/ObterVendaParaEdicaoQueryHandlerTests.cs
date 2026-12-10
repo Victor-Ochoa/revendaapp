@@ -5,8 +5,6 @@ using RevendaApp.Domain.Enums;
 using RevendaApp.UnitTests.TestHelpers;
 using RevendaApp.Web.Features.Admin.Vendas;
 
-using Microsoft.EntityFrameworkCore;
-
 namespace RevendaApp.UnitTests.Features.Admin.Vendas;
 
 public class ObterVendaParaEdicaoQueryHandlerTests
