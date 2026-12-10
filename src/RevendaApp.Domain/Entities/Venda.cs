@@ -36,6 +36,11 @@ public class Venda
     /// <summary>Id do usuário autenticado que registrou a venda (apenas registro, sem FK).</summary>
     public Guid? VendedorId { get; private set; }
 
+    /// <summary>Funcionário que fisicamente fez a venda (opcional; distinto do usuário que registrou).</summary>
+    public Guid? FuncionarioId { get; private set; }
+
+    public Funcionario? Funcionario { get; private set; }
+
     /// <summary>
     /// Data/hora em que a venda foi excluída (exclusão lógica). Vendas excluídas permanecem no
     /// banco para não quebrar referências, mas deixam de contar nas queries e no dashboard,
@@ -83,6 +88,9 @@ public class Venda
 
     /// <summary>Registra o usuário que realizou a venda (apenas registro, não altera regra de negócio).</summary>
     public void DefinirVendedor(Guid? vendedorId) => VendedorId = vendedorId;
+
+    /// <summary>Registra o funcionário que fez a venda (apenas registro).</summary>
+    public void DefinirFuncionario(Guid? funcionarioId) => FuncionarioId = funcionarioId;
 
     /// <summary>
     /// Marca a venda como excluída (soft delete). A primeira chamada registra o momento; chamadas

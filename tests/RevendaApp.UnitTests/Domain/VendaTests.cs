@@ -248,4 +248,40 @@ public class VendaTests
 
         Assert.Equal(primeira, venda.ExcluidaEm);
     }
+
+    [Fact]
+    public void DefinirFuncionario_grava_o_funcionario()
+    {
+        var venda = new Venda(Guid.NewGuid(), FormaPagamento.Dinheiro);
+        var funcionarioId = Guid.NewGuid();
+
+        venda.DefinirFuncionario(funcionarioId);
+
+        Assert.Equal(funcionarioId, venda.FuncionarioId);
+    }
+
+    [Fact]
+    public void DefinirFuncionario_com_nulo_limpa()
+    {
+        var venda = new Venda(Guid.NewGuid(), FormaPagamento.Dinheiro);
+        venda.DefinirFuncionario(Guid.NewGuid());
+
+        venda.DefinirFuncionario(null);
+
+        Assert.Null(venda.FuncionarioId);
+    }
+
+    [Fact]
+    public void Vendedor_e_funcionario_sao_independentes()
+    {
+        var venda = new Venda(Guid.NewGuid(), FormaPagamento.Dinheiro);
+        var usuarioId = Guid.NewGuid();
+        var funcionarioId = Guid.NewGuid();
+
+        venda.DefinirVendedor(usuarioId);
+        venda.DefinirFuncionario(funcionarioId);
+
+        Assert.Equal(usuarioId, venda.VendedorId);
+        Assert.Equal(funcionarioId, venda.FuncionarioId);
+    }
 }
