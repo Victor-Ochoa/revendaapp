@@ -376,4 +376,37 @@ public class EditarVendaCommandHandlerTests
 
         Assert.Empty(db.RecorrenciasCompra);
     }
+
+    [Fact]
+    public async Task Edicao_troca_o_funcionario_da_venda()
+    {
+        var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
+        var cliente = new Cliente("Maria Souza", "11999999999", "Rua A, 10");
+        var produto = new Produto("Botijão 13kg", TipoProduto.Gas, 100m, 60m, 80m, 5);
+        produto.RegistrarEntrada(10);
+        var funcionarioA = new Funcionario("Ana", "Atendente");
+        var funcionarioB = new Funcionario("Bruno", "Atendente");
+        db.Clientes.Add(cliente);
+        db.Produtos.Add(produto);
+        db.Funcionarios.AddRange(funcionarioA, funcionarioB);
+        await db.SaveChangesAsync();
+
+        var venda = new Venda(cliente.Id, FormaPagamento.Dinheiro);
+        venda.AdicionarItem(produto.Id, 1, 100m, 60m);
+        venda.DefinirFuncionario(funcionarioA.Id);
+        db.Vendas.Add(venda);
+        produto.RegistrarSaida(1);
+        db.Pagamentos.Add(new Pagamento(cliente.Id, venda.ValorTotal, FormaPagamento.Dinheiro, "Venda", vendaId: venda.Id));
+        await db.SaveChangesAsync();
+
+        var handler = new EditarVendaCommandHandler(db, TenantTeste.Contexto(), TimeProvider.System,
+            usuarioAutenticado: new FakeUsuarioAutenticado(ehAdmin: true));
+        await handler.Handle(
+            new EditarVendaCommand(venda.Id, FormaPagamento.Dinheiro, 0m,
+                [new ItemVendaInput(produto.Id, 1)], FuncionarioId: funcionarioB.Id),
+            CancellationToken.None);
+
+        var vigente = db.Vendas.Single(v => v.ExcluidaEm == null);
+        Assert.Equal(funcionarioB.Id, vigente.FuncionarioId);
+    }
 }

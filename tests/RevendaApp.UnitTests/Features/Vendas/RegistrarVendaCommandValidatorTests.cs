@@ -422,4 +422,55 @@ public class RegistrarVendaCommandValidatorTests
         Assert.False(result.IsValid);
         Assert.Contains(result.Errors, e => e.PropertyName == "Itens[0].PrecoUnitario");
     }
+
+    [Fact]
+    public async Task Venda_exige_funcionario_quando_a_empresa_tem_funcionario_ativo()
+    {
+        using var db = await CriarDbComProdutoAsync();
+        db.Funcionarios.Add(new Funcionario("Ana", "Atendente"));
+        await db.SaveChangesAsync();
+
+        var produtoId = db.Produtos.First().Id;
+        var validator = new RegistrarVendaCommandValidator(db);
+        var command = new RegistrarVendaCommand(null, "Novo", "11999998888", "Rua 1",
+            FormaPagamento.Dinheiro, 0m, [new ItemVendaInput(produtoId, 1)]);
+
+        var resultado = await validator.ValidateAsync(command);
+
+        Assert.False(resultado.IsValid);
+        Assert.Contains(resultado.Errors, e => e.ErrorMessage.Contains("funcionário"));
+    }
+
+    [Fact]
+    public async Task Venda_aceita_sem_funcionario_quando_nao_ha_funcionario_ativo()
+    {
+        using var db = await CriarDbComProdutoAsync();
+        var produtoId = db.Produtos.First().Id;
+        var validator = new RegistrarVendaCommandValidator(db);
+        var command = new RegistrarVendaCommand(null, "Novo", "11999998888", "Rua 1",
+            FormaPagamento.Dinheiro, 0m, [new ItemVendaInput(produtoId, 1)]);
+
+        var resultado = await validator.ValidateAsync(command);
+
+        Assert.True(resultado.IsValid);
+    }
+
+    [Fact]
+    public async Task Venda_recusa_funcionario_inativo()
+    {
+        using var db = await CriarDbComProdutoAsync();
+        var f = new Funcionario("Ana", "Atendente");
+        f.Desativar();
+        db.Funcionarios.Add(f);
+        await db.SaveChangesAsync();
+
+        var produtoId = db.Produtos.First().Id;
+        var validator = new RegistrarVendaCommandValidator(db);
+        var command = new RegistrarVendaCommand(null, "Novo", "11999998888", "Rua 1",
+            FormaPagamento.Dinheiro, 0m, [new ItemVendaInput(produtoId, 1)], FuncionarioId: f.Id);
+
+        var resultado = await validator.ValidateAsync(command);
+
+        Assert.False(resultado.IsValid);
+    }
 }

@@ -89,5 +89,19 @@ public sealed class RegistrarVendaCommandValidator : AbstractValidator<Registrar
 
             return produto.QuantidadeEstoque >= item.Quantidade;
         }).WithMessage("Um dos produtos está sem estoque suficiente, desabilitado ou não existe mais. Verifique os itens da venda.");
+
+        // Funcionário é obrigatório quando a empresa tem ao menos um ativo; sem nenhum, a venda
+        // segue sem vendedor identificado (a empresa ainda não cadastrou funcionários).
+        RuleFor(x => x.FuncionarioId)
+            .MustAsync(async (id, cancellationToken) =>
+            {
+                if (id is Guid funcionarioId)
+                {
+                    return await db.Funcionarios.AnyAsync(f => f.Id == funcionarioId && f.Ativo, cancellationToken);
+                }
+
+                return !await db.Funcionarios.AnyAsync(f => f.Ativo, cancellationToken);
+            })
+            .WithMessage("Selecione o funcionário que fez a venda.");
     }
 }

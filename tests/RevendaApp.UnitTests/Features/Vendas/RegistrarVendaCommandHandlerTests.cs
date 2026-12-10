@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+
 using RevendaApp.Domain.Entities;
 using RevendaApp.Domain.Enums;
 using RevendaApp.Infrastructure.Identity;
@@ -672,5 +674,25 @@ public class RegistrarVendaCommandHandlerTests
             [new ItemVendaInput(produto.Id, 2)]), CancellationToken.None);
 
         Assert.Empty(db.RecorrenciasCompra);
+    }
+
+    [Fact]
+    public async Task Venda_grava_o_funcionario_informado()
+    {
+        var (db, produto) = await CriarProdutoAsync();
+        using var _ = db;
+        var clienteId = await CriarClienteAsync(db);
+        var funcionario = new Funcionario("Ana", "Atendente");
+        db.Funcionarios.Add(funcionario);
+        await db.SaveChangesAsync();
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+
+        var result = await handler.Handle(
+            new RegistrarVendaCommand(clienteId, null, null, null, FormaPagamento.Dinheiro, 0m,
+                [new ItemVendaInput(produto.Id, 1)], FuncionarioId: funcionario.Id),
+            CancellationToken.None);
+
+        var venda = await db.Vendas.SingleAsync(v => v.Id == result.VendaId);
+        Assert.Equal(funcionario.Id, venda.FuncionarioId);
     }
 }

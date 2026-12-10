@@ -78,5 +78,18 @@ public sealed class EditarVendaCommandValidator : AbstractValidator<EditarVendaC
 
             return produto.QuantidadeEstoque >= item.Quantidade;
         }).WithMessage("Estoque insuficiente, produto desabilitado ou não encontrado para um dos itens.");
+
+        // Mesma regra da Nova Venda: obrigatório quando a empresa tem funcionário ativo.
+        RuleFor(x => x.FuncionarioId)
+            .MustAsync(async (id, cancellationToken) =>
+            {
+                if (id is Guid funcionarioId)
+                {
+                    return await db.Funcionarios.AnyAsync(f => f.Id == funcionarioId && f.Ativo, cancellationToken);
+                }
+
+                return !await db.Funcionarios.AnyAsync(f => f.Ativo, cancellationToken);
+            })
+            .WithMessage("Selecione o funcionário que fez a venda.");
     }
 }

@@ -15,7 +15,8 @@ public sealed record EditarVendaCommand(
     FormaPagamento FormaPagamento,
     decimal Desconto,
     IReadOnlyList<ItemVendaInput> Itens,
-    decimal ValorEntrega = 0m) : ICommand<EditarVendaResult>;
+    decimal ValorEntrega = 0m,
+    Guid? FuncionarioId = null) : ICommand<EditarVendaResult>;
 
 public sealed record EditarVendaResult(
     Guid VendaId,
