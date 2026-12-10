@@ -22,7 +22,16 @@ public sealed record VendaParaDetalheResult(
     decimal Desconto,
     decimal ValorEntrega,
     DateTime DataHora,
-    IReadOnlyList<VendaItemParaDetalhe> Itens);
+    IReadOnlyList<VendaItemParaDetalhe> Itens,
+    Guid? FuncionarioId = null,
+    string? FuncionarioNome = null)
+{
+    /// <summary>Rótulo usado quando a venda não tem funcionário (histórico anterior à feature).</summary>
+    public const string NaoInformado = "Não informado";
+
+    /// <summary>Nome do vendedor pronto para exibição — nunca vazio.</summary>
+    public string FuncionarioNomeExibicao => string.IsNullOrWhiteSpace(FuncionarioNome) ? NaoInformado : FuncionarioNome;
+}
 
 public sealed record VendaItemParaDetalhe(
     Guid ProdutoId,

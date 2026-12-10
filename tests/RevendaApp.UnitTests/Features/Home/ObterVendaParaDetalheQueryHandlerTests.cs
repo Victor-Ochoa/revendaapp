@@ -78,6 +78,83 @@ public class ObterVendaParaDetalheQueryHandlerTests
     }
 
     [Fact]
+    public async Task Handle_deve_informar_o_funcionario_que_fez_a_venda()
+    {
+        using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
+        var cliente = new Cliente("Maria Souza", "11988887777", "Rua A, 1");
+        var funcionario = new Funcionario("Ana Paula", "Atendente");
+        db.Clientes.Add(cliente);
+        db.Funcionarios.Add(funcionario);
+
+        var venda = new Venda(cliente.Id, FormaPagamento.Dinheiro);
+        venda.AdicionarItem(Guid.NewGuid(), 1, 100m, 60m);
+        venda.DefinirFuncionario(funcionario.Id);
+        db.Vendas.Add(venda);
+
+        await db.SaveChangesAsync();
+
+        var handler = new ObterVendaParaDetalheQueryHandler(db, TenantTeste.Contexto());
+        var result = await handler.Handle(new ObterVendaParaDetalheQuery(venda.Id), CancellationToken.None);
+
+        Assert.NotNull(result);
+        Assert.Equal(funcionario.Id, result!.FuncionarioId);
+        Assert.Equal("Ana Paula", result.FuncionarioNome);
+    }
+
+    /// <summary>
+    /// Venda antiga (anterior à identificação do vendedor) não tem funcionário: o detalhe precisa
+    /// continuar abrindo, com o campo explícito em vez de nome vazio.
+    /// </summary>
+    [Fact]
+    public async Task Handle_deve_marcar_venda_sem_funcionario_como_nao_informado()
+    {
+        using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
+        var cliente = new Cliente("Maria Souza", "11988887777", "Rua A, 1");
+        db.Clientes.Add(cliente);
+
+        var venda = new Venda(cliente.Id, FormaPagamento.Dinheiro);
+        venda.AdicionarItem(Guid.NewGuid(), 1, 100m, 60m);
+        db.Vendas.Add(venda);
+
+        await db.SaveChangesAsync();
+
+        var handler = new ObterVendaParaDetalheQueryHandler(db, TenantTeste.Contexto());
+        var result = await handler.Handle(new ObterVendaParaDetalheQuery(venda.Id), CancellationToken.None);
+
+        Assert.NotNull(result);
+        Assert.Null(result!.FuncionarioId);
+        Assert.Equal(VendaParaDetalheResult.NaoInformado, result.FuncionarioNomeExibicao);
+    }
+
+    /// <summary>
+    /// Funcionário desativado depois da venda continua sendo o vendedor dela — o detalhe mostra o
+    /// nome, não "Não informado".
+    /// </summary>
+    [Fact]
+    public async Task Handle_deve_mostrar_funcionario_inativo_que_fez_a_venda()
+    {
+        using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
+        var cliente = new Cliente("Maria Souza", "11988887777", "Rua A, 1");
+        var funcionario = new Funcionario("Ana Paula", "Atendente");
+        funcionario.Desativar();
+        db.Clientes.Add(cliente);
+        db.Funcionarios.Add(funcionario);
+
+        var venda = new Venda(cliente.Id, FormaPagamento.Dinheiro);
+        venda.AdicionarItem(Guid.NewGuid(), 1, 100m, 60m);
+        venda.DefinirFuncionario(funcionario.Id);
+        db.Vendas.Add(venda);
+
+        await db.SaveChangesAsync();
+
+        var handler = new ObterVendaParaDetalheQueryHandler(db, TenantTeste.Contexto());
+        var result = await handler.Handle(new ObterVendaParaDetalheQuery(venda.Id), CancellationToken.None);
+
+        Assert.NotNull(result);
+        Assert.Equal("Ana Paula", result!.FuncionarioNome);
+    }
+
+    [Fact]
     public async Task Handle_DeveMarcarItemEhEmprestimo()
     {
         using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
