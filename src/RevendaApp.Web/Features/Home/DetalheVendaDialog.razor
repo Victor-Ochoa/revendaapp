@@ -21,6 +21,9 @@
                 <MudText Typo="Typo.body2" Color="Color.Secondary">
                     @_venda.DataHora.ToString("dd/MM/yyyy HH:mm") · @RotuloFormaPagamento(_venda.FormaPagamento) · @_venda.Status.Rotulo()
                 </MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Funcionário: @_venda.FuncionarioNomeExibicao
+                </MudText>
             </div>
 
             <MudText Typo="Typo.subtitle2" Class="mb-2">Itens</MudText>

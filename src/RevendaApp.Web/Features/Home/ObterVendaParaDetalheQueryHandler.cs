@@ -21,6 +21,7 @@ public sealed class ObterVendaParaDetalheQueryHandler(AppDbContext db, ITenantCo
             .Include(v => v.Itens)
                 .ThenInclude(i => i.Produto)
             .Include(v => v.Cliente)
+            .Include(v => v.Funcionario)
             .FirstOrDefaultAsync(v => v.Id == query.VendaId
                                       && v.ExcluidaEm == null, cancellationToken);
 
@@ -51,6 +52,8 @@ public sealed class ObterVendaParaDetalheQueryHandler(AppDbContext db, ITenantCo
             venda.Desconto,
             venda.ValorEntrega,
             BrasilTimeZone.ParaBrasilia(venda.DataHora),
-            itens);
+            itens,
+            venda.FuncionarioId,
+            venda.Funcionario?.Nome);
     }
 }
