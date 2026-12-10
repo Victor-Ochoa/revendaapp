@@ -79,16 +79,28 @@ public sealed class EditarVendaCommandValidator : AbstractValidator<EditarVendaC
             return produto.QuantidadeEstoque >= item.Quantidade;
         }).WithMessage("Estoque insuficiente, produto desabilitado ou não encontrado para um dos itens.");
 
-        // Mesma regra da Nova Venda: obrigatório quando a empresa tem funcionário ativo.
+        // Mesma regra da Nova Venda, com uma exceção: se o funcionário informado é o que JÁ está na
+        // venda, aceita mesmo inativo — ele pode ter sido desativado depois, e a venda precisa continuar
+        // editável. Trocar para outro funcionário exige que ele esteja ativo.
         RuleFor(x => x.FuncionarioId)
-            .MustAsync(async (id, cancellationToken) =>
+            .MustAsync(async (command, id, cancellationToken) =>
             {
-                if (id is Guid funcionarioId)
+                if (id is not Guid funcionarioId)
                 {
-                    return await db.Funcionarios.AnyAsync(f => f.Id == funcionarioId && f.Ativo, cancellationToken);
+                    return !await db.Funcionarios.AnyAsync(f => f.Ativo, cancellationToken);
                 }
 
-                return !await db.Funcionarios.AnyAsync(f => f.Ativo, cancellationToken);
+                var atualDaVenda = await db.Vendas
+                    .Where(v => v.Id == command.VendaId)
+                    .Select(v => v.FuncionarioId)
+                    .FirstOrDefaultAsync(cancellationToken);
+
+                if (atualDaVenda == funcionarioId)
+                {
+                    return true;
+                }
+
+                return await db.Funcionarios.AnyAsync(f => f.Id == funcionarioId && f.Ativo, cancellationToken);
             })
             .WithMessage("Selecione o funcionário que fez a venda.");
     }
