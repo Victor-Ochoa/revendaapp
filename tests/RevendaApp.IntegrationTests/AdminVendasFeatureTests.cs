@@ -49,10 +49,92 @@ public class AdminVendasFeatureTests(DatabaseFixture fixture) : IClassFixture<Da
         // Exclui a venda2.
         await new ExcluirVendaCommandHandler(db, TenantIntegracao.Contexto(), TimeProvider.System).Handle(new ExcluirVendaCommand(venda2.VendaId), CancellationToken.None);
 
-        var listadas = await new ListarVendasQueryHandler(db, TenantIntegracao.Contexto()).Handle(new ListarVendasQuery(), CancellationToken.None);
+        var listadas = await new ListarVendasPaginadoQueryHandler(db, TenantIntegracao.Contexto()).Handle(new ListarVendasPaginadoQuery(), CancellationToken.None);
 
-        Assert.Single(listadas);
-        Assert.Equal(venda1.VendaId, listadas[0].Id);
+        var listada = Assert.Single(listadas.Itens);
+        Assert.Equal(venda1.VendaId, listada.Id);
+    }
+
+    [Fact]
+    public async Task ListarVendas_DeveBuscarClientePorNomeOuTelefoneNoPostgres()
+    {
+        using var db = fixture.CreateDbContext();
+        var produtoId = await CriarProdutoComEstoqueAsync(db);
+
+        var vendaMaria = await new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto()).Handle(
+            new RegistrarVendaCommand(null, "Maria Souza", "11988887777", "Rua A, 1", FormaPagamento.Pix, 0m,
+                [new ItemVendaInput(produtoId, 1)]),
+            CancellationToken.None);
+
+        await new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto()).Handle(
+            new RegistrarVendaCommand(null, "João Silva", "11999998888", "Rua B, 2", FormaPagamento.Pix, 0m,
+                [new ItemVendaInput(produtoId, 1)]),
+            CancellationToken.None);
+
+        var handler = new ListarVendasPaginadoQueryHandler(db, TenantIntegracao.Contexto());
+
+        // Busca por nome, parcial e case-insensitive (ILIKE real do Postgres).
+        var porNome = await handler.Handle(new ListarVendasPaginadoQuery(TermoCliente: "sOUza"), CancellationToken.None);
+        Assert.Equal(vendaMaria.VendaId, Assert.Single(porNome.Itens).Id);
+
+        // Busca por telefone.
+        var porTelefone = await handler.Handle(new ListarVendasPaginadoQuery(TermoCliente: "99999"), CancellationToken.None);
+        Assert.Equal("João Silva", Assert.Single(porTelefone.Itens).ClienteNome);
+    }
+
+    [Fact]
+    public async Task ListarVendas_DeveProjetarValorLucroEQuantidadeEmSql()
+    {
+        using var db = fixture.CreateDbContext();
+        var produtoId = await CriarProdutoComEstoqueAsync(db);
+
+        // 3 × R$100,00 com custo R$60,00 e R$10,00 de desconto → valor 290, lucro 110.
+        var venda = await new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto()).Handle(
+            new RegistrarVendaCommand(null, "Maria Souza", "11988887777", "Rua A, 1", FormaPagamento.Pix, 10m,
+                [new ItemVendaInput(produtoId, 3)]),
+            CancellationToken.None);
+
+        var handler = new ListarVendasPaginadoQueryHandler(db, TenantIntegracao.Contexto());
+        var item = Assert.Single((await handler.Handle(new ListarVendasPaginadoQuery(), CancellationToken.None)).Itens);
+
+        Assert.Equal(venda.VendaId, item.Id);
+        Assert.Equal(290m, item.ValorTotal);
+        Assert.Equal(110m, item.LucroTotal);
+        Assert.Equal(3, item.QuantidadeItens);
+        Assert.Equal(10m, item.Desconto);
+    }
+
+    [Fact]
+    public async Task ListarVendas_DeveResolverONomeDoVendedorNaPagina()
+    {
+        using var db = fixture.CreateDbContext();
+        var produtoId = await CriarProdutoComEstoqueAsync(db);
+
+        var usuario = new RevendaApp.Infrastructure.Identity.ApplicationUser
+        {
+            UserName = "vendedor@demo.revenda.app.com.br",
+            Email = "vendedor@demo.revenda.app.com.br",
+            Nome = "Ana Vendedora",
+            EmpresaId = TenantIntegracao.EmpresaId,
+            Ativo = true,
+        };
+        db.Users.Add(usuario);
+        await db.SaveChangesAsync();
+
+        var venda = await new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto()).Handle(
+            new RegistrarVendaCommand(null, "Maria Souza", "11988887777", "Rua A, 1", FormaPagamento.Pix, 0m,
+                [new ItemVendaInput(produtoId, 1)], FuncionarioId: null),
+            CancellationToken.None);
+
+        // Simula o carimbo do vendedor feito pelo handler real (depende do AuthenticationStateProvider).
+        var vendaTracked = await db.Vendas.FindAsync(venda.VendaId);
+        vendaTracked!.DefinirVendedor(usuario.Id);
+        await db.SaveChangesAsync();
+
+        var handler = new ListarVendasPaginadoQueryHandler(db, TenantIntegracao.Contexto());
+        var item = Assert.Single((await handler.Handle(new ListarVendasPaginadoQuery(), CancellationToken.None)).Itens);
+
+        Assert.Equal("Ana Vendedora", item.VendedorNome);
     }
 
     [Fact]
@@ -84,8 +166,8 @@ public class AdminVendasFeatureTests(DatabaseFixture fixture) : IClassFixture<Da
         Assert.Equal(19, produtos.Single().QuantidadeEstoque);
 
         // Só uma venda ativa (a antiga ficou excluída).
-        var vendas = await new ListarVendasQueryHandler(db, TenantIntegracao.Contexto()).Handle(new ListarVendasQuery(), CancellationToken.None);
-        var vendaAtiva = Assert.Single(vendas);
+        var vendas = await new ListarVendasPaginadoQueryHandler(db, TenantIntegracao.Contexto()).Handle(new ListarVendasPaginadoQuery(), CancellationToken.None);
+        var vendaAtiva = Assert.Single(vendas.Itens);
         Assert.Equal(editado.VendaId, vendaAtiva.Id);
     }
 
@@ -112,8 +194,8 @@ public class AdminVendasFeatureTests(DatabaseFixture fixture) : IClassFixture<Da
         Assert.Equal(10, produtos.Single().QuantidadeEstoque); // estoque restaurado
 
         // Venda permanece no banco mas não lista ativa.
-        var vendas = await new ListarVendasQueryHandler(db, TenantIntegracao.Contexto()).Handle(new ListarVendasQuery(), CancellationToken.None);
-        Assert.Empty(vendas);
+        var vendas = await new ListarVendasPaginadoQueryHandler(db, TenantIntegracao.Contexto()).Handle(new ListarVendasPaginadoQuery(), CancellationToken.None);
+        Assert.Empty(vendas.Itens);
         using (var dbCheck = fixture.CreateDbContext())
         {
             var venda = dbCheck.Vendas.Find(resultado.VendaId);

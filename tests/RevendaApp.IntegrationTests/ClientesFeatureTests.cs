@@ -74,6 +74,61 @@ public class ClientesFeatureTests(DatabaseFixture fixture) : IClassFixture<Datab
     }
 
     [Fact]
+    public async Task ListarCompras_DevePaginarEProjetarValoresEmSql()
+    {
+        Guid clienteId;
+        using (var db = fixture.CreateDbContext())
+        {
+            var produtoId = await new CadastrarProdutoCommandHandler(db, TenantIntegracao.Contexto())
+                .Handle(new CadastrarProdutoCommand("Botijão 13kg", TipoProduto.Gas, 100m, 60m, 80m, 5), CancellationToken.None);
+            await new RegistrarMovimentacaoEstoqueCommandHandler(db, TenantIntegracao.Contexto())
+                .Handle(new RegistrarMovimentacaoEstoqueCommand(produtoId, TipoMovimentacaoEstoque.Entrada, 50, "Estoque inicial"), CancellationToken.None);
+
+            // 3 compras; a última com desconto e entrega para provar a projeção em SQL.
+            var vendaHandler = new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto());
+            var primeira = await vendaHandler.Handle(
+                new RegistrarVendaCommand(null, "Maria Souza", "11988887777", "Rua A, 1", FormaPagamento.Pix, 0m,
+                    [new ItemVendaInput(produtoId, 1)]),
+                CancellationToken.None);
+            clienteId = primeira.ClienteId;
+
+            await vendaHandler.Handle(
+                new RegistrarVendaCommand(clienteId, null, null, null, FormaPagamento.Pix, 0m,
+                    [new ItemVendaInput(produtoId, 2)]),
+                CancellationToken.None);
+
+            await vendaHandler.Handle(
+                new RegistrarVendaCommand(clienteId, null, null, null, FormaPagamento.Pix, 10m,
+                    [new ItemVendaInput(produtoId, 3)], ValorEntrega: 15m),
+                CancellationToken.None);
+        }
+
+        using var dbLeitura = fixture.CreateDbContext();
+        var handler = new ListarComprasClientePaginadoQueryHandler(dbLeitura, TenantIntegracao.Contexto());
+
+        var pagina1 = await handler.Handle(
+            new ListarComprasClientePaginadoQuery(clienteId, Pagina: 1, TamanhoPagina: 2),
+            CancellationToken.None);
+
+        Assert.Equal(3, pagina1.Total);
+        Assert.Equal(2, pagina1.TotalPaginas);
+        Assert.Equal(2, pagina1.Itens.Count);
+
+        // Mais recente primeiro: a venda com desconto/entrega é a última registrada.
+        var maisRecente = pagina1.Itens[0];
+        Assert.Equal(305m, maisRecente.ValorTotal);   // 300 − 10 + 15
+        Assert.Equal(110m, maisRecente.LucroTotal);   // (100 − 60) × 3 − 10
+        Assert.Equal(15m, maisRecente.ValorEntrega);
+
+        var pagina2 = await handler.Handle(
+            new ListarComprasClientePaginadoQuery(clienteId, Pagina: 2, TamanhoPagina: 2),
+            CancellationToken.None);
+
+        Assert.Single(pagina2.Itens);
+        Assert.Equal(3, pagina2.Total);
+    }
+
+    [Fact]
     public async Task ObterDetalhe_DeveExibirNomeRealDoProdutoComprado()
     {
         // Regressão: o handler agrupava ProdutosComprados por i.Produto?.Nome ?? "Produto removido".

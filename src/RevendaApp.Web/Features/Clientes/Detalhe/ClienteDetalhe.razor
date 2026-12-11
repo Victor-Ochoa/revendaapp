@@ -74,32 +74,31 @@ else
             <MudPaper Class="pa-6">
                 <MudText Typo="Typo.h6" Class="mb-4">Histórico de compras</MudText>
 
-                @if (_cliente.HistoricoDeCompras.Count == 0)
-                {
-                    <MudText>Nenhuma compra registrada ainda.</MudText>
-                }
-                else
-                {
-                    <MudTable T="VendaHistoricoItem" Items="_cliente.HistoricoDeCompras" Dense="true" Hover="true"
-                              OnRowClick="@(e => AbrirDetalheVendaAsync(e.Item))">
-                        <HeaderContent>
-                            <MudTh>Data</MudTh>
-                            <MudTh>Pagamento</MudTh>
-                            <MudTh>Status</MudTh>
-                            <MudTh>Entrega</MudTh>
-                            <MudTh>Total</MudTh>
-                            <MudTh>Lucro</MudTh>
-                        </HeaderContent>
-                        <RowTemplate>
-                            <MudTd DataLabel="Data">@context.DataHora.ToString("dd/MM/yyyy HH:mm")</MudTd>
-                            <MudTd DataLabel="Pagamento">@context.FormaPagamento.Rotulo()</MudTd>
-                            <MudTd DataLabel="Status">@context.Status.Rotulo()</MudTd>
-                            <MudTd DataLabel="Entrega">@context.ValorEntrega.ToString("C")</MudTd>
-                            <MudTd DataLabel="Total">@context.ValorTotal.ToString("C")</MudTd>
-                            <MudTd DataLabel="Lucro">@context.LucroTotal.ToString("C")</MudTd>
-                        </RowTemplate>
-                    </MudTable>
-                }
+                <MudTable T="VendaHistoricoItem" @ref="_tabelaCompras" ServerData="CarregarComprasAsync"
+                          Dense="true" Hover="true" OnRowClick="@(e => AbrirDetalheVendaAsync(e.Item))">
+                    <HeaderContent>
+                        <MudTh>Data</MudTh>
+                        <MudTh>Pagamento</MudTh>
+                        <MudTh>Status</MudTh>
+                        <MudTh>Entrega</MudTh>
+                        <MudTh>Total</MudTh>
+                        <MudTh>Lucro</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="Data">@context.DataHora.ToString("dd/MM/yyyy HH:mm")</MudTd>
+                        <MudTd DataLabel="Pagamento">@context.FormaPagamento.Rotulo()</MudTd>
+                        <MudTd DataLabel="Status">@context.Status.Rotulo()</MudTd>
+                        <MudTd DataLabel="Entrega">@context.ValorEntrega.ToString("C")</MudTd>
+                        <MudTd DataLabel="Total">@context.ValorTotal.ToString("C")</MudTd>
+                        <MudTd DataLabel="Lucro">@context.LucroTotal.ToString("C")</MudTd>
+                    </RowTemplate>
+                    <NoRecordsContent>
+                        <MudText>Nenhuma compra registrada ainda.</MudText>
+                    </NoRecordsContent>
+                    <PagerContent>
+                        <MudTablePager RowsPerPageString="Linhas por página: " InfoFormat="{first_item}-{last_item} de {all_items}" />
+                    </PagerContent>
+                </MudTable>
 
                 <MudText Typo="Typo.h6" Class="mb-4 mt-6">Próxima recompra</MudText>
 
@@ -260,6 +259,7 @@ else
     public Guid ClienteId { get; set; }
 
     private ClienteDetalheResult? _cliente;
+    private MudTable<VendaHistoricoItem> _tabelaCompras = default!;
     private bool _carregando = true;
     private bool _ehAdministrador;
     private string _nome = "";
@@ -432,9 +432,34 @@ else
         }
     }
 
+    /// <summary>
+    /// Carrega uma página do histórico de compras. O histórico é paginado no servidor: o cliente
+    /// pode ter centenas de vendas e a tela só precisa da página visível.
+    /// </summary>
+    private async Task<TableData<VendaHistoricoItem>> CarregarComprasAsync(
+        TableState state, CancellationToken cancellationToken)
+    {
+        var resultado = await Sender.Send(
+            new ListarComprasClientePaginadoQuery(
+                ClienteId,
+                Pagina: state.Page + 1,
+                TamanhoPagina: state.PageSize),
+            cancellationToken);
+
+        return new TableData<VendaHistoricoItem>
+        {
+            Items = resultado.Itens,
+            TotalItems = resultado.Total,
+        };
+    }
+
     private async Task RecarregarClienteAsync()
     {
         _cliente = await Sender.Send(new ObterClienteDetalheQuery(ClienteId));
+
+        // O saldo/empréstimos mudaram junto com as compras: a tabela paginada precisa recarregar
+        // também, senão o histórico exibido fica defasado do agregado.
+        await _tabelaCompras.ReloadServerData();
     }
 
     private async Task ConfirmarPagamentoAsync()
@@ -451,7 +476,10 @@ else
             await Sender.Send(new RegistrarPagamentoCommand(
                 _cliente.Id, _valorPagamento, _formaPagamentoPagamento));
             _modalPagamentoAberto = false;
-            _cliente = await Sender.Send(new ObterClienteDetalheQuery(ClienteId));
+
+            // Pagamento pode quitar vendas fiado (Venda.Status muda): recarrega o agregado e a
+            // tabela paginada juntos, senão a coluna Status fica defasada.
+            await RecarregarClienteAsync();
         }
         catch (ValidationException ex)
         {

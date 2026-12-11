@@ -43,7 +43,8 @@ public class ConfiguracoesAbasTests
             new FakeTenantContext(TenantTeste.EmpresaId, nomeEmpresa: "Empresa Teste"));
         ctx.Services.AddSingleton<IdentidadeEmpresaService>();
         ctx.Services.AddSingleton(new VendasAtualizadasNotifier());
-        ctx.Services.AddSingleton<ISender>(new SenderDeConfiguracoes());
+        var sender = new SenderDeConfiguracoes();
+        ctx.Services.AddSingleton<ISender>(sender);
 
         var cut = ctx.Render<Configuracoes>();
 
@@ -56,14 +57,22 @@ public class ConfiguracoesAbasTests
         Assert.Equal(
             ["Minha Empresa", "Veículos", "Funcionários", "Tipos de Despesa", "Usuários", "Vendas"],
             textos);
+
+        // A aba Vendas carrega ao ser visitada (MudTabPanel só inicializa o painel ativo): abrir
+        // /configuracoes não pode disparar a consulta paginada de vendas.
+        Assert.DoesNotContain(sender.Recebidas, q => q is ListarVendasPaginadoQuery);
+        Assert.Contains(sender.Recebidas, q => q is ListarUsuariosQuery);
     }
 
     /// <summary>
-    /// <see cref="ISender"/> de teste: a tela só dispara as duas consultas de carregamento. As
-    /// listas voltam vazias — o objeto do teste é a ordem das abas, não o conteúdo.
+    /// <see cref="ISender"/> de teste: registra as consultas recebidas e devolve listas vazias —
+    /// o objeto dos testes é a ordem das abas e quando cada uma carrega, não o conteúdo.
     /// </summary>
     private sealed class SenderDeConfiguracoes : ISender
     {
+        /// <summary>Consultas efetivamente enviadas pela tela, na ordem.</summary>
+        public List<object> Recebidas { get; } = [];
+
         public ValueTask<TResponse> Send<TResponse>(IRequest<TResponse> request, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException("A tela usa as sobrecargas IQuery.");
 
@@ -72,13 +81,16 @@ public class ConfiguracoesAbasTests
 
         public ValueTask<TResponse> Send<TResponse>(IQuery<TResponse> query, CancellationToken cancellationToken = default)
         {
+            Recebidas.Add(query);
+
             switch (query)
             {
                 case ListarUsuariosQuery:
                     return ValueTask.FromResult((TResponse)(object)Array.Empty<UsuarioListItem>());
 
-                case ListarVendasQuery:
-                    return ValueTask.FromResult((TResponse)(object)Array.Empty<VendaAdminListItem>());
+                case ListarVendasPaginadoQuery:
+                    return ValueTask.FromResult((TResponse)(object)new VendasPaginadas(
+                        Array.Empty<VendaAdminListItem>(), Total: 0, TotalPaginas: 0));
 
                 case ObterConfigEmpresaQuery:
                     return ValueTask.FromResult((TResponse)(object?)null!);
