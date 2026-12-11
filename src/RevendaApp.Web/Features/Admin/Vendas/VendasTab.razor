@@ -1,0 +1,250 @@
+@using RevendaApp.Domain.Enums
+@using RevendaApp.Web.Common
+@using RevendaApp.Web.Features.Admin.Vendas
+@using Mediator
+
+@inject ISender Sender
+@inject IDialogService DialogService
+@inject VendasAtualizadasNotifier VendasNotifier
+
+@* Aba "Vendas" de Configurações: listagem paginada no servidor com filtros combináveis e as
+   ações de editar/excluir. A tabela usa ServerData para que o banco devolva só a página atual —
+   o histórico de vendas cresce sem limite e materializá-lo inteiro degradava a tela. *@
+
+<div class="d-flex flex-wrap align-center gap-2 mb-4">
+    <MudTextField @bind-Value="_termoCliente"
+                  @bind-Value:after="AplicarFiltrosAsync"
+                  Immediate="true"
+                  DebounceInterval="300"
+                  Label="Cliente"
+                  Placeholder="Nome ou telefone"
+                  Adornment="Adornment.Start"
+                  AdornmentIcon="@Icons.Material.Filled.Search"
+                  IconSize="Size.Medium"
+                  Variant="Variant.Outlined"
+                  Margin="Margin.Dense"
+                  Style="min-width: 240px;" />
+
+    <MudDatePicker @bind-Date="_periodoDe" @bind-Date:after="AplicarFiltrosAsync"
+                   Label="De" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" />
+
+    <MudDatePicker @bind-Date="_periodoAte" @bind-Date:after="AplicarFiltrosAsync"
+                   Label="Até" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" />
+
+    <MudSelect T="FormaPagamento?" @bind-Value="_formaPagamento" @bind-Value:after="AplicarFiltrosAsync"
+               Label="Forma de pagamento" Variant="Variant.Outlined" Margin="Margin.Dense"
+               Style="min-width: 200px;">
+        <MudSelectItem T="FormaPagamento?" Value="@((FormaPagamento?)null)">Todas</MudSelectItem>
+        @foreach (var forma in Enum.GetValues<FormaPagamento>())
+        {
+            <MudSelectItem T="FormaPagamento?" Value="@((FormaPagamento?)forma)">@forma.Rotulo()</MudSelectItem>
+        }
+    </MudSelect>
+
+    <MudSelect T="VendaStatus?" @bind-Value="_status" @bind-Value:after="AplicarFiltrosAsync"
+               Label="Status" Variant="Variant.Outlined" Margin="Margin.Dense"
+               Style="min-width: 180px;">
+        <MudSelectItem T="VendaStatus?" Value="@((VendaStatus?)null)">Todos</MudSelectItem>
+        @foreach (var status in Enum.GetValues<VendaStatus>())
+        {
+            <MudSelectItem T="VendaStatus?" Value="@((VendaStatus?)status)">@status.Rotulo()</MudSelectItem>
+        }
+    </MudSelect>
+
+    <MudSpacer />
+
+    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.FilterAltOff"
+               OnClick="LimparFiltrosAsync" Disabled="@(!TemFiltrosAtivos)">
+        Limpar filtros
+    </MudButton>
+
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Refresh"
+               OnClick="AtualizarAsync">
+        Atualizar
+    </MudButton>
+</div>
+
+<MudTable T="VendaAdminListItem"
+          @ref="_tabela"
+          ServerData="CarregarVendasAsync"
+          Hover="true"
+          Dense="true"
+          Breakpoint="Breakpoint.Sm"
+          Striped="true">
+    <HeaderContent>
+        <MudTh>Data/Hora</MudTh>
+        <MudTh>Cliente</MudTh>
+        <MudTh>Forma</MudTh>
+        <MudTh>Status</MudTh>
+        <MudTh>Qtd de itens</MudTh>
+        <MudTh>Valor</MudTh>
+        <MudTh>Vendedor</MudTh>
+        <MudTh>Ações</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="Data/Hora">@context.DataHora.ToString("dd/MM/yyyy HH:mm")</MudTd>
+        <MudTd DataLabel="Cliente">
+            <strong>@context.ClienteNome</strong>
+            @if (!string.IsNullOrEmpty(context.ClienteTelefone))
+            {
+                <small class="d-block">@context.ClienteTelefone</small>
+            }
+        </MudTd>
+        <MudTd DataLabel="Forma">
+            <MudChip T="string" Size="Size.Small" Color="Color.Default">@context.FormaPagamento.Rotulo()</MudChip>
+        </MudTd>
+        <MudTd DataLabel="Status">
+            <MudChip T="string" Size="Size.Small" Color="@(context.Status == VendaStatus.Pago ? Color.Success : Color.Warning)">
+                @context.Status.Rotulo()
+            </MudChip>
+        </MudTd>
+        <MudTd DataLabel="Qtd de itens">@context.QuantidadeItens</MudTd>
+        <MudTd DataLabel="Valor">
+            <strong>@context.ValorTotal.ToString("C")</strong>
+            <small class="d-block text-secondary">
+                Lucro: @context.LucroTotal.ToString("C")
+            </small>
+        </MudTd>
+        <MudTd DataLabel="Vendedor">@(context.VendedorNome ?? "—")</MudTd>
+        <MudTd DataLabel="Ações">
+            <MudTooltip Text="Editar venda">
+                <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="@(() => AbrirEditarVendaAsync(context))" />
+            </MudTooltip>
+            <MudTooltip Text="Excluir venda">
+                <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => ExcluirVendaAsync(context))" />
+            </MudTooltip>
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        @if (TemFiltrosAtivos)
+        {
+            <MudText>Nenhuma venda encontrada com os filtros aplicados.</MudText>
+        }
+        else
+        {
+            <MudText>Nenhuma venda registrada.</MudText>
+        }
+    </NoRecordsContent>
+    <PagerContent>
+        <MudTablePager RowsPerPageString="Linhas por página: " InfoFormat="{first_item}-{last_item} de {all_items}" />
+    </PagerContent>
+</MudTable>
+
+@code {
+    private MudTable<VendaAdminListItem> _tabela = default!;
+
+    private string _termoCliente = string.Empty;
+    private DateTime? _periodoDe;
+    private DateTime? _periodoAte;
+    private FormaPagamento? _formaPagamento;
+    private VendaStatus? _status;
+
+    private bool TemFiltrosAtivos =>
+        !string.IsNullOrWhiteSpace(_termoCliente)
+        || _periodoDe is not null
+        || _periodoAte is not null
+        || _formaPagamento is not null
+        || _status is not null;
+
+    private async Task<TableData<VendaAdminListItem>> CarregarVendasAsync(
+        TableState state, CancellationToken cancellationToken)
+    {
+        var resultado = await Sender.Send(new ListarVendasPaginadoQuery(
+            PeriodoDe: _periodoDe,
+            PeriodoAte: _periodoAte,
+            TermoCliente: _termoCliente,
+            FormaPagamento: _formaPagamento,
+            Status: _status,
+            Pagina: state.Page + 1,
+            TamanhoPagina: state.PageSize), cancellationToken);
+
+        return new TableData<VendaAdminListItem>
+        {
+            Items = resultado.Itens,
+            TotalItems = resultado.Total,
+        };
+    }
+
+    private async Task AplicarFiltrosAsync()
+    {
+        // Volta para a primeira página: filtrar mantendo a página atual daria "página vazia".
+        // `NavigateTo` já recarrega os dados quando a página muda; só recarregamos na mão quando
+        // o usuário já está na primeira página (senão a consulta sairia duas vezes).
+        if (_tabela.CurrentPage == 0)
+        {
+            await _tabela.ReloadServerData();
+        }
+        else
+        {
+            _tabela.NavigateTo(0);
+        }
+    }
+
+    private async Task LimparFiltrosAsync()
+    {
+        _termoCliente = string.Empty;
+        _periodoDe = null;
+        _periodoAte = null;
+        _formaPagamento = null;
+        _status = null;
+        await AplicarFiltrosAsync();
+    }
+
+    private Task AtualizarAsync() => _tabela.ReloadServerData();
+
+    private async Task AbrirEditarVendaAsync(VendaAdminListItem venda)
+    {
+        var parameters = new DialogParameters<EditarVendaDialog>
+        {
+            { x => x.VendaId, venda.Id },
+        };
+
+        var dialog = await DialogService.ShowAsync<EditarVendaDialog>("Editar venda", parameters, new DialogOptions
+        {
+            MaxWidth = MaxWidth.Medium,
+            FullWidth = true,
+            CloseOnEscapeKey = true,
+        });
+
+        var result = await dialog.Result;
+        if (result is { Canceled: false })
+        {
+            await _tabela.ReloadServerData();
+        }
+    }
+
+    private async Task ExcluirVendaAsync(VendaAdminListItem venda)
+    {
+        var confirmacao = await DialogService.ShowMessageBoxAsync(
+            "Excluir venda",
+            new MarkupString(
+                $"Deseja realmente excluir a venda de <strong>{venda.ClienteNome}</strong> no valor de <strong>{venda.ValorTotal.ToString("C")}</strong>?<br />" +
+                (venda.FormaPagamento == FormaPagamento.Fiado
+                    ? "O saldo devedor do cliente e o estoque serão estornados."
+                    : "O estoque será devolvido.")),
+            "Excluir",
+            "Cancelar",
+            null,
+            new DialogOptions
+            {
+                MaxWidth = MaxWidth.Small,
+                CloseOnEscapeKey = true,
+            });
+
+        if (confirmacao != true)
+        {
+            return;
+        }
+
+        try
+        {
+            await Sender.Send(new ExcluirVendaCommand(venda.Id));
+            await VendasNotifier.NotificarVendaRegistrada();
+            await _tabela.ReloadServerData();
+        }
+        catch (InvalidOperationException ex)
+        {
+            await DialogService.ShowMessageBoxAsync("Não foi possível excluir", ex.Message, "Ok", null, null, null);
+        }
+    }
+}

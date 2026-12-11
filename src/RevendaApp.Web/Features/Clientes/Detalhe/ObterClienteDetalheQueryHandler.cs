@@ -29,26 +29,19 @@ public sealed class ObterClienteDetalheQueryHandler(AppDbContext db, ITenantCont
             new ObterEmprestimosClienteQuery(query.ClienteId),
             cancellationToken);
 
-        var vendas = await db.Vendas
-            .Where(v => v.ClienteId == query.ClienteId && v.ExcluidaEm == null)
-            .Include(v => v.Itens)
-                .ThenInclude(i => i.Produto)
-            .OrderByDescending(v => v.DataHora)
-            .ToListAsync(cancellationToken);
-
-        var historico = vendas
-            .Select(v => new VendaHistoricoItem(v.Id, BrasilTimeZone.ParaBrasilia(v.DataHora), v.FormaPagamento, v.Status, v.ValorTotal, v.LucroTotal, v.ValorEntrega))
-            .ToList();
-
         // Agrega por produto a quantidade total comprada (todas as vendas não excluídas,
-        // incluindo itens empréstimo). Só afeta a exibição na tela do cliente.
-        var produtosComprados = vendas
-            .SelectMany(v => v.Itens)
-            .GroupBy(i => new ProdutoCompradoKey(i.ProdutoId, i.Produto?.Nome ?? "Produto removido"))
-            .OrderByDescending(g => g.Sum(i => i.Quantidade))
-            .ThenBy(g => g.Key.Nome, StringComparer.Ordinal)
-            .Select(g => new ProdutoCompradoItem(g.Key.ProdutoId, g.Key.Nome, g.Sum(i => i.Quantidade)))
-            .ToList();
+        // incluindo itens empréstimo), direto em SQL: a agregação é a única razão de olhar os itens
+        // aqui — o histórico em si é paginado por ListarComprasClientePaginadoQuery.
+        var produtosComprados = await (
+                from i in db.ItensVenda
+                join v in db.Vendas on i.VendaId equals v.Id
+                join p in db.Produtos on i.ProdutoId equals p.Id into produtos
+                from p in produtos.DefaultIfEmpty()
+                where v.ClienteId == query.ClienteId && v.ExcluidaEm == null
+                group i by new { i.ProdutoId, Nome = p != null ? p.Nome : "Produto removido" } into g
+                orderby g.Sum(x => x.Quantidade) descending, g.Key.Nome
+                select new ProdutoCompradoItem(g.Key.ProdutoId, g.Key.Nome, g.Sum(x => x.Quantidade)))
+            .ToListAsync(cancellationToken);
 
         var pagamentos = await db.Pagamentos
             .Where(p => p.ClienteId == query.ClienteId)
@@ -96,12 +89,9 @@ public sealed class ObterClienteDetalheQueryHandler(AppDbContext db, ITenantCont
             cliente.Endereco,
             cliente.SaldoDevedor,
             cliente.Ativo,
-            historico,
             historicoPagamentos,
             emprestimos,
             produtosComprados,
             recomprasCliente);
     }
-
-    private sealed record ProdutoCompradoKey(Guid ProdutoId, string Nome);
 }

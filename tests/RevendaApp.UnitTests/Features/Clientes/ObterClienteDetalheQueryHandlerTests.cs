@@ -39,7 +39,7 @@ public class ObterClienteDetalheQueryHandlerTests
     }
 
     [Fact]
-    public async Task Handle_DeveIncluirHistoricoDeComprasComValorELucro()
+    public async Task Handle_DeveRetornarDadosDoClienteSemCarregarHistoricoDeCompras()
     {
         using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
         var cliente = new Cliente("Maria Souza", "11988887777", "Rua A, 1");
@@ -55,12 +55,12 @@ public class ObterClienteDetalheQueryHandlerTests
 
         var result = await handler.Handle(new ObterClienteDetalheQuery(cliente.Id), CancellationToken.None);
 
+        // O histórico de compras saiu do agregado: é paginado por ListarComprasClientePaginadoQuery.
+        // O detalhe continua trazendo os demais blocos.
         Assert.NotNull(result);
-        var item = Assert.Single(result!.HistoricoDeCompras);
-        Assert.Equal(200m, item.ValorTotal);
-        Assert.Equal(80m, item.LucroTotal);
-        Assert.Equal(FormaPagamento.Dinheiro, item.FormaPagamento);
-        Assert.Empty(result.HistoricoDePagamentos);
+        Assert.Empty(result!.HistoricoDePagamentos);
+        Assert.Empty(result.Emprestimos);
+        Assert.Empty(result.Recompras);
     }
 
     [Fact]
@@ -87,32 +87,6 @@ public class ObterClienteDetalheQueryHandlerTests
         var pagamento = Assert.Single(result!.HistoricoDePagamentos);
         Assert.Equal(50m, pagamento.Valor);
         Assert.Equal(FormaPagamento.Dinheiro, pagamento.FormaPagamento);
-        Assert.Single(result.HistoricoDeCompras);
-    }
-
-    [Fact]
-    public async Task Handle_DeveIncluirValorEntregaNoHistoricoDeCompras()
-    {
-        using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
-        var cliente = new Cliente("Maria Souza", "11988887777", "Rua A, 1");
-        db.Clientes.Add(cliente);
-
-        var venda = new Venda(cliente.Id, FormaPagamento.Dinheiro);
-        venda.AdicionarItem(Guid.NewGuid(), quantidade: 2, precoUnitario: 100m, precoCustoUnitario: 60m);
-        venda.DefinirValorEntrega(15m);
-        db.Vendas.Add(venda);
-
-        await db.SaveChangesAsync();
-
-        var handler = new ObterClienteDetalheQueryHandler(db, TenantTeste.Contexto());
-
-        var result = await handler.Handle(new ObterClienteDetalheQuery(cliente.Id), CancellationToken.None);
-
-        Assert.NotNull(result);
-        var item = Assert.Single(result!.HistoricoDeCompras);
-        Assert.Equal(215m, item.ValorTotal); // 200 + 15 de entrega
-        Assert.Equal(15m, item.ValorEntrega);
-        Assert.Equal(80m, item.LucroTotal);  // entrega não altera o lucro
     }
 
     [Fact]
@@ -146,32 +120,6 @@ public class ObterClienteDetalheQueryHandlerTests
         Assert.Equal(5, gasItem.QuantidadeTotal);
         var aguaItem = result.ProdutosComprados.Single(p => p.ProdutoNome == "Água 20L");
         Assert.Equal(1, aguaItem.QuantidadeTotal);
-    }
-
-    [Fact]
-    public async Task Handle_DeveExcluirVendaExcluida_DoHistoricoDeCompras()
-    {
-        using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
-        var cliente = new Cliente("Maria Souza", "11988887777", "Rua A, 1");
-        db.Clientes.Add(cliente);
-
-        var vendaAtiva = new Venda(cliente.Id, FormaPagamento.Dinheiro);
-        vendaAtiva.AdicionarItem(Guid.NewGuid(), quantidade: 1, precoUnitario: 100m, precoCustoUnitario: 60m);
-        db.Vendas.Add(vendaAtiva);
-
-        var vendaExcluida = new Venda(cliente.Id, FormaPagamento.Fiado);
-        vendaExcluida.AdicionarItem(Guid.NewGuid(), quantidade: 2, precoUnitario: 100m, precoCustoUnitario: 60m);
-        vendaExcluida.Excluir();
-        db.Vendas.Add(vendaExcluida);
-
-        await db.SaveChangesAsync();
-
-        var handler = new ObterClienteDetalheQueryHandler(db, TenantTeste.Contexto());
-        var result = await handler.Handle(new ObterClienteDetalheQuery(cliente.Id), CancellationToken.None);
-
-        Assert.NotNull(result);
-        var item = Assert.Single(result!.HistoricoDeCompras);
-        Assert.Equal(FormaPagamento.Dinheiro, item.FormaPagamento);
     }
 
     [Fact]
@@ -257,8 +205,7 @@ public class ObterClienteDetalheQueryHandlerTests
         var result = await handler.Handle(new ObterClienteDetalheQuery(cliente.Id), CancellationToken.None);
 
         Assert.NotNull(result);
-        Assert.Empty(result!.HistoricoDeCompras);
-        Assert.Empty(result.HistoricoDePagamentos);
+        Assert.Empty(result!.HistoricoDePagamentos);
         var emprestimo = Assert.Single(result.Emprestimos);
         Assert.Equal(produto.Id, emprestimo.ProdutoId);
         Assert.Equal("Botijão 13kg", emprestimo.ProdutoNome);
