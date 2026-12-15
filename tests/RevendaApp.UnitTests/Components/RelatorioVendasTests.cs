@@ -8,15 +8,17 @@ using MudBlazor.Services;
 
 using RevendaApp.Domain.Enums;
 using RevendaApp.Web.Common.Relatorios;
+using RevendaApp.Web.Features.Admin.Vendas;
 using RevendaApp.Web.Features.Despesas.Funcionarios;
 using RevendaApp.Web.Features.Relatorios.Vendas;
+using RevendaApp.Web.Features.Vendas.NovaVenda;
 
 namespace RevendaApp.UnitTests.Components;
 
 /// <summary>
-/// O relatório de vendas passa a ter a tabela "Por funcionário". O bucket "Não informado" (vendas
-/// sem funcionário) precisa aparecer: omiti-lo faria a soma por funcionário divergir do faturamento
-/// total, escondendo vendas do relatório.
+/// O relatório de vendas tem a tabela "Por funcionário" (o bucket "Não informado" precisa aparecer:
+/// omiti-lo faria a soma por funcionário divergir do faturamento total) e a tabela de vendas
+/// individuais, que é paginada no servidor com os mesmos filtros dos agregados.
 /// </summary>
 public class RelatorioVendasTests
 {
@@ -34,16 +36,60 @@ public class RelatorioVendasTests
         Assert.Contains("Por funcionário", cut.Markup, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Relatorio_lista_vendas_individuais_paginadas_no_servidor()
+    {
+        await using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.Services.AddMudServices();
+        var sender = new SenderRelatorioComPorFuncionario();
+        ctx.Services.AddSingleton<ISender>(sender);
+
+        var cut = ctx.Render<RelatorioVendas>();
+
+        cut.WaitForAssertion(() =>
+        {
+            // A tabela pede a página ao servidor (ServerData), não recebe a lista pronta.
+            Assert.NotEmpty(sender.ConsultasVendas);
+            Assert.Contains("Vendas do período", cut.Markup, StringComparison.Ordinal);
+        });
+
+        // A listagem recebe o intervalo do mês civil de Brasília e a primeira página (0-based → 1).
+        var mesAtual = PeriodoMes.DoDia(DateTime.UtcNow);
+        var consulta = sender.ConsultasVendas[0];
+        Assert.Equal(1, consulta.Pagina);
+        Assert.Equal(new DateTime(mesAtual.Ano, mesAtual.Mes, 1), consulta.PeriodoDe);
+        Assert.Equal(new DateTime(mesAtual.Ano, mesAtual.Mes, mesAtual.DiasNoMes), consulta.PeriodoAte);
+    }
+
     private sealed class SenderRelatorioComPorFuncionario : ISender
     {
+        public List<ListarVendasPaginadoQuery> ConsultasVendas { get; } = [];
+
         public ValueTask<TResponse> Send<TResponse>(IRequest<TResponse> request, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException("O relatório usa as sobrecargas IQuery e ICommand.");
 
-        public ValueTask<TResponse> Send<TResponse>(IQuery<TResponse> query, CancellationToken cancellationToken = default) =>
-            query switch
+        public ValueTask<TResponse> Send<TResponse>(IQuery<TResponse> query, CancellationToken cancellationToken = default)
+        {
+            if (query is ListarFuncionariosQuery)
             {
-                ListarFuncionariosQuery => ValueTask.FromResult((TResponse)(object)new List<FuncionarioListItem>()),
-                ObterRelatorioVendasQuery => ValueTask.FromResult((TResponse)(object)new RelatorioVendasResult(
+                return ValueTask.FromResult((TResponse)(object)new List<FuncionarioListItem>());
+            }
+
+            if (query is BuscarClientePorTermoQuery)
+            {
+                return ValueTask.FromResult((TResponse)(object)new List<ClienteSugestao>());
+            }
+
+            if (query is ListarVendasPaginadoQuery vendas)
+            {
+                ConsultasVendas.Add(vendas);
+                return ValueTask.FromResult((TResponse)(object)new VendasPaginadas([], 0, 0));
+            }
+
+            if (query is ObterRelatorioVendasQuery)
+            {
+                return ValueTask.FromResult((TResponse)(object)new RelatorioVendasResult(
                     new PeriodoMes(2026, 11),
                     [],
                     [],
@@ -52,9 +98,11 @@ public class RelatorioVendasTests
                     0m,
                     1,
                     50m,
-                    [new VendaPorFuncionario(null, "Não informado", 1, 50m, 10m, 0m, 50m)])),
-                _ => throw new NotSupportedException($"Consulta não esperada: {query.GetType().Name}."),
-            };
+                    [new VendaPorFuncionario(null, "Não informado", 1, 50m, 10m, 0m, 50m)]));
+            }
+
+            throw new NotSupportedException($"Consulta não esperada: {query.GetType().Name}.");
+        }
 
         public ValueTask<TResponse> Send<TResponse>(ICommand<TResponse> command, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException($"Comando não esperado: {command.GetType().Name}.");

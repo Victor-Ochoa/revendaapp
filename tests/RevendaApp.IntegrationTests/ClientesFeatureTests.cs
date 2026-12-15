@@ -1,3 +1,4 @@
+using RevendaApp.Domain.Entities;
 using RevendaApp.Domain.Enums;
 using RevendaApp.IntegrationTests.TestHelpers;
 using RevendaApp.Web.Features.Clientes.Cadastrar;
@@ -126,6 +127,44 @@ public class ClientesFeatureTests(DatabaseFixture fixture) : IClassFixture<Datab
 
         Assert.Single(pagina2.Itens);
         Assert.Equal(3, pagina2.Total);
+    }
+
+    [Fact]
+    public async Task ListarPagamentos_DevePaginarNoServidorMaisRecentePrimeiro()
+    {
+        Guid clienteId;
+        using (var db = fixture.CreateDbContext())
+        {
+            var cliente = new Cliente("Maria Souza", "11988887777", "Rua A, 1");
+            db.Clientes.Add(cliente);
+            db.Pagamentos.AddRange(
+                new Pagamento(cliente.Id, 30m, FormaPagamento.Dinheiro,
+                    data: new DateTime(2026, 3, 1, 12, 0, 0, DateTimeKind.Utc)),
+                new Pagamento(cliente.Id, 50m, FormaPagamento.Pix,
+                    data: new DateTime(2026, 3, 5, 12, 0, 0, DateTimeKind.Utc)),
+                new Pagamento(cliente.Id, 70m, FormaPagamento.Credito,
+                    data: new DateTime(2026, 3, 9, 12, 0, 0, DateTimeKind.Utc)));
+            await db.SaveChangesAsync();
+            clienteId = cliente.Id;
+        }
+
+        using var dbLeitura = fixture.CreateDbContext();
+        var handler = new ListarPagamentosClientePaginadoQueryHandler(dbLeitura, TenantIntegracao.Contexto());
+
+        var pagina1 = await handler.Handle(
+            new ListarPagamentosClientePaginadoQuery(clienteId, Pagina: 1, TamanhoPagina: 2),
+            CancellationToken.None);
+
+        Assert.Equal(3, pagina1.Total);
+        Assert.Equal(2, pagina1.TotalPaginas);
+        // Mais recente primeiro: 70 (09/03) e 50 (05/03).
+        Assert.Equal([70m, 50m], pagina1.Itens.Select(i => i.Valor).ToArray());
+
+        var pagina2 = await handler.Handle(
+            new ListarPagamentosClientePaginadoQuery(clienteId, Pagina: 2, TamanhoPagina: 2),
+            CancellationToken.None);
+
+        Assert.Equal(30m, Assert.Single(pagina2.Itens).Valor);
     }
 
     [Fact]

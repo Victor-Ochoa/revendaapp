@@ -61,6 +61,16 @@ public sealed class ListarVendasPaginadoQueryHandler(AppDbContext db, ITenantCon
                 || EF.Functions.ILike(v.Cliente!.Telefone, padrao, "\\"));
         }
 
+        if (query.ClienteId is { } clienteId)
+        {
+            vendas = vendas.Where(v => v.ClienteId == clienteId);
+        }
+
+        if (query.FuncionarioId is { } funcionarioId)
+        {
+            vendas = vendas.Where(v => v.FuncionarioId == funcionarioId);
+        }
+
         if (query.FormaPagamento is { } forma)
         {
             vendas = vendas.Where(v => v.FormaPagamento == forma);

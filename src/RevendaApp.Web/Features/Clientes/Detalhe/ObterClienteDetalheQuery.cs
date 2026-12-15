@@ -5,12 +5,13 @@ using RevendaApp.Web.Features.Clientes.Emprestimos;
 
 namespace RevendaApp.Web.Features.Clientes.Detalhe;
 
-/// <summary>Busca os dados de um cliente para exibição/edição, incluindo saldo devedor, pagamentos,
+/// <summary>Busca os dados de um cliente para exibição/edição, incluindo saldo devedor,
 /// empréstimos, produtos comprados e recompras.</summary>
 /// <remarks>
-/// O <b>histórico de compras</b> não faz parte deste agregado: ele cresce sem limite e é paginado
-/// por <see cref="ListarComprasClientePaginadoQuery"/>. Carregá-lo aqui obrigaria a materializar
-/// todas as vendas do cliente (e os itens) só para desenhar a primeira página da tela.
+/// Os <b>históricos de compras e de pagamentos</b> não fazem parte deste agregado: eles crescem
+/// sem limite e são paginados por <see cref="ListarComprasClientePaginadoQuery"/> e
+/// <see cref="ListarPagamentosClientePaginadoQuery"/>. Carregá-los aqui obrigaria a materializar
+/// todo o histórico do cliente só para desenhar a primeira página da tela.
 /// </remarks>
 public sealed record ObterClienteDetalheQuery(Guid ClienteId) : IQuery<ClienteDetalheResult?>;
 
@@ -21,7 +22,6 @@ public sealed record ClienteDetalheResult(
     string Endereco,
     decimal SaldoDevedor,
     bool Ativo,
-    IReadOnlyList<PagamentoHistoricoItem> HistoricoDePagamentos,
     IReadOnlyList<EmprestimoClienteItem> Emprestimos,
     IReadOnlyList<ProdutoCompradoItem> ProdutosComprados,
     IReadOnlyList<RecompraClienteItem> Recompras);

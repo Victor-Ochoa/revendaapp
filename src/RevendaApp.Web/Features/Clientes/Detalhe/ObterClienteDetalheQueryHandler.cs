@@ -43,15 +43,6 @@ public sealed class ObterClienteDetalheQueryHandler(AppDbContext db, ITenantCont
                 select new ProdutoCompradoItem(g.Key.ProdutoId, g.Key.Nome, g.Sum(x => x.Quantidade)))
             .ToListAsync(cancellationToken);
 
-        var pagamentos = await db.Pagamentos
-            .Where(p => p.ClienteId == query.ClienteId)
-            .OrderByDescending(p => p.Data)
-            .ToListAsync(cancellationToken);
-
-        var historicoPagamentos = pagamentos
-            .Select(p => new PagamentoHistoricoItem(p.Id, BrasilTimeZone.ParaBrasilia(p.Data), p.Valor, p.FormaPagamento, p.Observacao))
-            .ToList();
-
         // Recompra atual por produto com aviso: intervalo aprendido (dias) e data prevista da
         // próxima compra, calculados em dias de calendário de Brasília (mesma regra do dashboard).
         var agora = (timeProvider ?? TimeProvider.System).GetUtcNow().UtcDateTime;
@@ -89,7 +80,6 @@ public sealed class ObterClienteDetalheQueryHandler(AppDbContext db, ITenantCont
             cliente.Endereco,
             cliente.SaldoDevedor,
             cliente.Ativo,
-            historicoPagamentos,
             emprestimos,
             produtosComprados,
             recomprasCliente);

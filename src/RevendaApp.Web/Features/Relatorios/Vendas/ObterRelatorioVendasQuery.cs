@@ -7,9 +7,12 @@ namespace RevendaApp.Web.Features.Relatorios.Vendas;
 
 /// <summary>
 /// Faturamento, lucro, desconto e ticket do mês, por dia, por forma de pagamento e por
-/// funcionário. <see cref="FuncionarioId"/> filtra todos os agregados (nulo = todos).
+/// funcionário. <see cref="FuncionarioId"/> e <see cref="ClienteId"/> filtram todos os agregados
+/// (nulo = todos) — a tabela de vendas individuais da tela usa os mesmos filtros, então os totais
+/// da tabela fecham com os cards.
 /// </summary>
-public sealed record ObterRelatorioVendasQuery(PeriodoMes Periodo, Guid? FuncionarioId = null)
+public sealed record ObterRelatorioVendasQuery(
+    PeriodoMes Periodo, Guid? FuncionarioId = null, Guid? ClienteId = null)
     : IQuery<RelatorioVendasResult>;
 
 public sealed record RelatorioVendasResult(

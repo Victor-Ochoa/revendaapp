@@ -58,35 +58,8 @@ public class ObterClienteDetalheQueryHandlerTests
         // O histórico de compras saiu do agregado: é paginado por ListarComprasClientePaginadoQuery.
         // O detalhe continua trazendo os demais blocos.
         Assert.NotNull(result);
-        Assert.Empty(result!.HistoricoDePagamentos);
-        Assert.Empty(result.Emprestimos);
+        Assert.Empty(result!.Emprestimos);
         Assert.Empty(result.Recompras);
-    }
-
-    [Fact]
-    public async Task Handle_DeveIncluirHistoricoDePagamentos()
-    {
-        using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
-        var cliente = new Cliente("Maria Souza", "11988887777", "Rua A, 1");
-        db.Clientes.Add(cliente);
-        await db.SaveChangesAsync();
-
-        db.Pagamentos.Add(new Pagamento(cliente.Id, 50m, FormaPagamento.Dinheiro, data: new DateTime(2026, 9, 15, 10, 0, 0, DateTimeKind.Utc)));
-
-        var venda = new Venda(cliente.Id, FormaPagamento.Fiado);
-        venda.AdicionarItem(Guid.NewGuid(), quantidade: 1, precoUnitario: 100m, precoCustoUnitario: 60m);
-        db.Vendas.Add(venda);
-
-        await db.SaveChangesAsync();
-
-        var handler = new ObterClienteDetalheQueryHandler(db, TenantTeste.Contexto());
-
-        var result = await handler.Handle(new ObterClienteDetalheQuery(cliente.Id), CancellationToken.None);
-
-        Assert.NotNull(result);
-        var pagamento = Assert.Single(result!.HistoricoDePagamentos);
-        Assert.Equal(50m, pagamento.Valor);
-        Assert.Equal(FormaPagamento.Dinheiro, pagamento.FormaPagamento);
     }
 
     [Fact]
@@ -205,8 +178,7 @@ public class ObterClienteDetalheQueryHandlerTests
         var result = await handler.Handle(new ObterClienteDetalheQuery(cliente.Id), CancellationToken.None);
 
         Assert.NotNull(result);
-        Assert.Empty(result!.HistoricoDePagamentos);
-        var emprestimo = Assert.Single(result.Emprestimos);
+        var emprestimo = Assert.Single(result!.Emprestimos);
         Assert.Equal(produto.Id, emprestimo.ProdutoId);
         Assert.Equal("Botijão 13kg", emprestimo.ProdutoNome);
         Assert.Equal(3, emprestimo.Quantidade);
