@@ -2,11 +2,14 @@
 @attribute [Authorize(Policy = RevendaApp.Web.Common.Authorization.Politicas.ApenasEmpresa)]
 @rendermode InteractiveServer
 @using Mediator
+@using RevendaApp.Domain.Enums
 @using RevendaApp.Web.Common
 @using RevendaApp.Web.Common.Relatorios
+@using RevendaApp.Web.Features.Admin.Vendas
 @using RevendaApp.Web.Features.Despesas.Funcionarios
 @using RevendaApp.Web.Features.Relatorios.Shell
 @using RevendaApp.Web.Features.Relatorios.Vendas
+@using RevendaApp.Web.Features.Vendas.NovaVenda
 @inject ISender Sender
 
 <PageTitle>Vendas do mês</PageTitle>
@@ -22,14 +25,31 @@
     }
     else
     {
-        <MudSelect T="Guid?" @bind-Value="_funcionarioFiltro" @bind-Value:after="CarregarAsync"
-                   Label="Funcionário" Variant="Variant.Outlined" Dense="true" Class="mb-4" Style="max-width: 320px;">
-            <MudSelectItem T="Guid?" Value="@((Guid?)null)">Todos os funcionários</MudSelectItem>
-            @foreach (var funcionario in _funcionarios)
-            {
-                <MudSelectItem T="Guid?" Value="@((Guid?)funcionario.Id)">@funcionario.Nome</MudSelectItem>
-            }
-        </MudSelect>
+        <div class="d-flex flex-wrap gap-2 mb-4">
+            <MudSelect T="Guid?" @bind-Value="_funcionarioFiltro" @bind-Value:after="CarregarAsync"
+                       Label="Funcionário" Variant="Variant.Outlined" Dense="true" Style="max-width: 320px;">
+                <MudSelectItem T="Guid?" Value="@((Guid?)null)">Todos os funcionários</MudSelectItem>
+                @foreach (var funcionario in _funcionarios)
+                {
+                    <MudSelectItem T="Guid?" Value="@((Guid?)funcionario.Id)">@funcionario.Nome</MudSelectItem>
+                }
+            </MudSelect>
+
+            @* Filtro por cliente: seleciona UM cliente (ClienteId), não um texto — homônimos não se
+               misturam e os agregados ficam consistentes com a tabela de vendas individuais. *@
+            <MudAutocomplete T="ClienteSugestao" @bind-Value="_clienteFiltro"
+                             SearchFunc="BuscarClientesAsync"
+                             ToStringFunc="@(cliente => cliente is null ? "" : $"{cliente.Nome} - {cliente.Telefone}")"
+                             Label="Cliente" Variant="Variant.Outlined" Dense="true"
+                             Style="max-width: 320px;" Immediate="true" Clearable="true"
+                             CoerceValue="false" ResetValueOnEmptyText="false"
+                             MinCharacters="1" DebounceInterval="300"
+                             @bind-Value:after="CarregarAsync">
+                <ItemTemplate>
+                    <span>@context.Nome - @context.Telefone - @context.Endereco</span>
+                </ItemTemplate>
+            </MudAutocomplete>
+        </div>
 
         <MudGrid Class="mb-4">
             <MudItem xs="6" md="3">
@@ -108,7 +128,7 @@
             }
         </MudPaper>
 
-        <MudPaper Class="pa-4">
+        <MudPaper Class="pa-4 mb-4">
             <MudText Typo="Typo.h6" Class="mb-2">Por forma de pagamento</MudText>
             @if (_resultado.PorForma.Count == 0)
             {
@@ -135,6 +155,57 @@
                 </MudTable>
             }
         </MudPaper>
+
+        @* Vendas individuais: paginadas no servidor (um mês pode ter milhares de vendas) e com os
+           mesmos filtros dos agregados, então o total da tabela fecha com os cards acima. *@
+        <MudPaper Class="pa-4">
+            <MudText Typo="Typo.h6" Class="mb-2">Vendas do período</MudText>
+            <MudTable T="VendaAdminListItem"
+                      @ref="_tabelaVendas"
+                      ServerData="CarregarVendasAsync"
+                      Dense="true"
+                      Hover="true"
+                      Breakpoint="Breakpoint.Sm">
+                <HeaderContent>
+                    <MudTh>Data/Hora</MudTh>
+                    <MudTh>Cliente</MudTh>
+                    <MudTh>Forma</MudTh>
+                    <MudTh>Status</MudTh>
+                    <MudTh Style="text-align:right">Itens</MudTh>
+                    <MudTh Style="text-align:right">Valor</MudTh>
+                    <MudTh>Vendedor</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Data/Hora">@context.DataHora.ToString("dd/MM/yyyy HH:mm")</MudTd>
+                    <MudTd DataLabel="Cliente">
+                        <strong>@context.ClienteNome</strong>
+                        @if (!string.IsNullOrEmpty(context.ClienteTelefone))
+                        {
+                            <small class="d-block">@context.ClienteTelefone</small>
+                        }
+                    </MudTd>
+                    <MudTd DataLabel="Forma">
+                        <MudChip T="string" Size="Size.Small" Color="Color.Default">@context.FormaPagamento.Rotulo()</MudChip>
+                    </MudTd>
+                    <MudTd DataLabel="Status">
+                        <MudChip T="string" Size="Size.Small" Color="@(context.Status == VendaStatus.Pago ? Color.Success : Color.Warning)">
+                            @context.Status.Rotulo()
+                        </MudChip>
+                    </MudTd>
+                    <MudTd DataLabel="Itens" Style="text-align:right">@context.QuantidadeItens</MudTd>
+                    <MudTd DataLabel="Valor" Style="text-align:right">
+                        <strong>@context.ValorTotal.ToString("C")</strong>
+                    </MudTd>
+                    <MudTd DataLabel="Vendedor">@(context.VendedorNome ?? "—")</MudTd>
+                </RowTemplate>
+                <NoRecordsContent>
+                    <MudText>Nenhuma venda encontrada com os filtros aplicados.</MudText>
+                </NoRecordsContent>
+                <PagerContent>
+                    <MudTablePager RowsPerPageString="Linhas por página: " InfoFormat="{first_item}-{last_item} de {all_items}" />
+                </PagerContent>
+            </MudTable>
+        </MudPaper>
     }
 </RelatorioShell>
 
@@ -143,6 +214,8 @@
     private RelatorioVendasResult? _resultado;
     private IReadOnlyList<FuncionarioListItem> _funcionarios = [];
     private Guid? _funcionarioFiltro;
+    private ClienteSugestao? _clienteFiltro;
+    private MudTable<VendaAdminListItem> _tabelaVendas = default!;
 
     private List<ChartSeries<double>> _seriePorDia = [];
     private string[] _rotulosDias = [];
@@ -162,7 +235,8 @@
 
     private async Task CarregarAsync()
     {
-        _resultado = await Sender.Send(new ObterRelatorioVendasQuery(_periodo, _funcionarioFiltro));
+        _resultado = await Sender.Send(
+            new ObterRelatorioVendasQuery(_periodo, _funcionarioFiltro, _clienteFiltro?.Id));
 
         _rotulosDias = _resultado.PorDia.Select(d => d.Dia.ToString()).ToArray();
         _seriePorDia =
@@ -170,5 +244,42 @@
             new ChartSeries<double> { Name = "Faturamento (R$)", Data = _resultado.PorDia.Select(d => (double)d.Faturamento).ToArray() },
             new ChartSeries<double> { Name = "Lucro (R$)", Data = _resultado.PorDia.Select(d => (double)d.Lucro).ToArray() },
         ];
+
+        // Os agregados mudaram: a tabela de vendas individuais precisa refletir os mesmos filtros.
+        // Volta para a primeira página para não exibir uma página vazia após o filtro.
+        if (_tabelaVendas is not null)
+        {
+            if (_tabelaVendas.CurrentPage == 0)
+            {
+                await _tabelaVendas.ReloadServerData();
+            }
+            else
+            {
+                _tabelaVendas.NavigateTo(0);
+            }
+        }
+    }
+
+    /// <summary>Autocomplete do filtro de cliente — reusa a busca da Nova Venda (mesmo critério).</summary>
+    private async Task<IEnumerable<ClienteSugestao>> BuscarClientesAsync(string termo, CancellationToken cancellationToken) =>
+        await Sender.Send(new BuscarClientePorTermoQuery(termo), cancellationToken);
+
+    private async Task<TableData<VendaAdminListItem>> CarregarVendasAsync(
+        TableState state, CancellationToken cancellationToken)
+    {
+        // Mesmo mês civil de Brasília dos agregados: a listagem recebe datas de Brasília (inclusive).
+        var resultado = await Sender.Send(new ListarVendasPaginadoQuery(
+            PeriodoDe: new DateTime(_periodo.Ano, _periodo.Mes, 1),
+            PeriodoAte: new DateTime(_periodo.Ano, _periodo.Mes, _periodo.DiasNoMes),
+            ClienteId: _clienteFiltro?.Id,
+            FuncionarioId: _funcionarioFiltro,
+            Pagina: state.Page + 1,
+            TamanhoPagina: state.PageSize), cancellationToken);
+
+        return new TableData<VendaAdminListItem>
+        {
+            Items = resultado.Itens,
+            TotalItems = resultado.Total,
+        };
     }
 }

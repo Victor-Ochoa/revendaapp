@@ -252,6 +252,60 @@ public class ListarVendasPaginadoQueryHandlerTests
     }
 
     [Fact]
+    public async Task Handle_DeveFiltrarPorCliente()
+    {
+        using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
+        var cliente = new Cliente("Maria Souza", "11988887777", "Rua A, 1");
+        var outro = new Cliente("João Silva", "11999998888", "Rua B, 2");
+        db.Clientes.AddRange(cliente, outro);
+        var produto = new Produto("Botijão 13kg", TipoProduto.Gas, 100m, 60m, 80m);
+        db.Produtos.Add(produto);
+        await db.SaveChangesAsync();
+
+        var daMaria = new Venda(cliente.Id, FormaPagamento.Pix, DateTime.UtcNow.AddDays(-1));
+        daMaria.AdicionarItem(produto.Id, 1, 100m, 60m);
+        var doJoao = new Venda(outro.Id, FormaPagamento.Pix, DateTime.UtcNow.AddDays(-2));
+        doJoao.AdicionarItem(produto.Id, 1, 100m, 60m);
+        db.Vendas.AddRange(daMaria, doJoao);
+        await db.SaveChangesAsync();
+
+        var handler = new ListarVendasPaginadoQueryHandler(db, TenantTeste.Contexto());
+        var resultado = await handler.Handle(
+            new ListarVendasPaginadoQuery(ClienteId: cliente.Id), CancellationToken.None);
+
+        Assert.Equal(1, resultado.Total);
+        Assert.Equal(daMaria.Id, Assert.Single(resultado.Itens).Id);
+    }
+
+    [Fact]
+    public async Task Handle_DeveFiltrarPorFuncionario()
+    {
+        using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
+        var cliente = new Cliente("Maria Souza", "11988887777", "Rua A, 1");
+        var produto = new Produto("Botijão 13kg", TipoProduto.Gas, 100m, 60m, 80m);
+        var ana = new Funcionario("Ana", "Atendente");
+        db.Clientes.Add(cliente);
+        db.Produtos.Add(produto);
+        db.Funcionarios.Add(ana);
+        await db.SaveChangesAsync();
+
+        var daAna = new Venda(cliente.Id, FormaPagamento.Pix, DateTime.UtcNow.AddDays(-1));
+        daAna.AdicionarItem(produto.Id, 1, 100m, 60m);
+        daAna.DefinirFuncionario(ana.Id);
+        var semFuncionario = new Venda(cliente.Id, FormaPagamento.Pix, DateTime.UtcNow.AddDays(-2));
+        semFuncionario.AdicionarItem(produto.Id, 1, 100m, 60m);
+        db.Vendas.AddRange(daAna, semFuncionario);
+        await db.SaveChangesAsync();
+
+        var handler = new ListarVendasPaginadoQueryHandler(db, TenantTeste.Contexto());
+        var resultado = await handler.Handle(
+            new ListarVendasPaginadoQuery(FuncionarioId: ana.Id), CancellationToken.None);
+
+        Assert.Equal(1, resultado.Total);
+        Assert.Equal(daAna.Id, Assert.Single(resultado.Itens).Id);
+    }
+
+    [Fact]
     public async Task Handle_DeveClamparPaginaETamanhoInvalidos()
     {
         using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);

@@ -186,6 +186,50 @@ public class RelatoriosIsolationTests(DatabaseFixture fixture) : IClassFixture<D
     }
 
     [Fact]
+    public async Task RelatorioVendas_filtrado_por_cliente_de_B_nao_vaza_dados_de_A()
+    {
+        var (clienteA, produtoA) = await CriarBaseAsync(_empresaA, "A");
+        var (clienteB, produtoB) = await CriarBaseAsync(_empresaB, "B");
+
+        await using (var dbA = fixture.CreateDbContext(_empresaA))
+        {
+            var venda = new Venda(clienteA, FormaPagamento.Pix, new DateTime(2026, 11, 5, 12, 0, 0, DateTimeKind.Utc));
+            venda.AdicionarItem(produtoA, 1, 100m, 60m);
+            dbA.Vendas.Add(venda);
+            await dbA.SaveChangesAsync();
+        }
+
+        await using (var dbB = fixture.CreateDbContext(_empresaB))
+        {
+            var venda = new Venda(clienteB, FormaPagamento.Pix, new DateTime(2026, 11, 6, 12, 0, 0, DateTimeKind.Utc));
+            venda.AdicionarItem(produtoB, 1, 50m, 30m);
+            dbB.Vendas.Add(venda);
+            await dbB.SaveChangesAsync();
+        }
+
+        // A consulta rodando como empresa A com o ClienteId da B: o filtro global do tenant tem de
+        // vencer o filtro explícito — o id de outra empresa não pode revelar a venda dela.
+        await using (var dbConsulta = fixture.CreateDbContext(_empresaA))
+        {
+            var resultado = await new ObterRelatorioVendasQueryHandler(dbConsulta, new FakeTenantContext(_empresaA))
+                .Handle(new ObterRelatorioVendasQuery(Novembro2026, ClienteId: clienteB), CancellationToken.None);
+
+            Assert.Equal(0, resultado.QuantidadeVendas);
+            Assert.Equal(0m, resultado.FaturamentoTotal);
+        }
+
+        // Controle positivo: o mesmo filtro com o cliente da própria empresa traz a venda de A.
+        await using (var dbConsulta = fixture.CreateDbContext(_empresaA))
+        {
+            var resultado = await new ObterRelatorioVendasQueryHandler(dbConsulta, new FakeTenantContext(_empresaA))
+                .Handle(new ObterRelatorioVendasQuery(Novembro2026, ClienteId: clienteA), CancellationToken.None);
+
+            Assert.Equal(1, resultado.QuantidadeVendas);
+            Assert.Equal(100m, resultado.FaturamentoTotal);
+        }
+    }
+
+    [Fact]
     public async Task RelatorioFiado_de_A_nao_lista_cliente_de_B()
     {
         var (clienteA, produtoA) = await CriarBaseAsync(_empresaA, "A");

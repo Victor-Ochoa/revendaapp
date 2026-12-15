@@ -202,6 +202,70 @@ public class ObterRelatorioVendasQueryHandlerTests
     }
 
     [Fact]
+    public async Task Filtro_por_cliente_afeta_todos_os_agregados()
+    {
+        var (db, maria, produto) = await CriarBaseAsync();
+        var joao = new Cliente("João", "11977776666", "Rua B, 2");
+        db.Clientes.Add(joao);
+        db.Vendas.AddRange(
+            NovaVenda(maria, produto, FormaPagamento.Pix, 100m, new DateTime(2026, 11, 5, 12, 0, 0, DateTimeKind.Utc)),
+            NovaVenda(joao, produto, FormaPagamento.Dinheiro, 50m, new DateTime(2026, 11, 6, 12, 0, 0, DateTimeKind.Utc)));
+        await db.SaveChangesAsync();
+        var handler = new ObterRelatorioVendasQueryHandler(db, TenantTeste.Contexto());
+
+        var resultado = await handler.Handle(
+            new ObterRelatorioVendasQuery(Novembro2026, ClienteId: maria.Id), CancellationToken.None);
+
+        // Só a venda da Maria conta: os agregados refletem exatamente o que a tabela individual lista.
+        Assert.Equal(100m, resultado.FaturamentoTotal);
+        Assert.Equal(1, resultado.QuantidadeVendas);
+        Assert.Equal(100m, resultado.PorDia.Sum(d => d.Faturamento));
+        Assert.Equal(100m, resultado.PorForma.Sum(f => f.Valor));
+        Assert.Equal(100m, resultado.PorFuncionario.Sum(f => f.Faturamento));
+    }
+
+    [Fact]
+    public async Task Filtro_por_cliente_e_funcionario_sao_combinaveis()
+    {
+        var (db, cliente, produto) = await CriarBaseAsync();
+        var ana = new Funcionario("Ana", "Atendente");
+        db.Funcionarios.Add(ana);
+        var daAna = NovaVenda(cliente, produto, FormaPagamento.Pix, 100m,
+            new DateTime(2026, 11, 5, 12, 0, 0, DateTimeKind.Utc));
+        daAna.DefinirFuncionario(ana.Id);
+        db.Vendas.AddRange(
+            daAna,
+            NovaVenda(cliente, produto, FormaPagamento.Pix, 50m, new DateTime(2026, 11, 6, 12, 0, 0, DateTimeKind.Utc)));
+        await db.SaveChangesAsync();
+        var handler = new ObterRelatorioVendasQueryHandler(db, TenantTeste.Contexto());
+
+        var resultado = await handler.Handle(
+            new ObterRelatorioVendasQuery(Novembro2026, ana.Id, cliente.Id), CancellationToken.None);
+
+        Assert.Equal(100m, resultado.FaturamentoTotal);
+        Assert.Equal(1, resultado.QuantidadeVendas);
+    }
+
+    [Fact]
+    public async Task Filtro_por_cliente_sem_vendas_no_periodo_devolve_vazio()
+    {
+        var (db, cliente, produto) = await CriarBaseAsync();
+        var outro = new Cliente("João", "11977776666", "Rua B, 2");
+        db.Clientes.Add(outro);
+        db.Vendas.Add(NovaVenda(cliente, produto, FormaPagamento.Pix, 100m,
+            new DateTime(2026, 11, 5, 12, 0, 0, DateTimeKind.Utc)));
+        await db.SaveChangesAsync();
+        var handler = new ObterRelatorioVendasQueryHandler(db, TenantTeste.Contexto());
+
+        var resultado = await handler.Handle(
+            new ObterRelatorioVendasQuery(Novembro2026, ClienteId: outro.Id), CancellationToken.None);
+
+        Assert.Equal(0, resultado.QuantidadeVendas);
+        Assert.Equal(0m, resultado.FaturamentoTotal);
+        Assert.Empty(resultado.PorDia);
+    }
+
+    [Fact]
     public async Task Vendas_sem_empresa_selecionada_lanca()
     {
         var tenant = new FakeTenantContext(empresaId: null, ehSuperAdmin: true);

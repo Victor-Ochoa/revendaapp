@@ -12,6 +12,8 @@ namespace RevendaApp.Web.Features.Admin.Vendas;
 /// <param name="PeriodoDe">Início do período (data de Brasília, inclusive).</param>
 /// <param name="PeriodoAte">Fim do período (data de Brasília, inclusive — o dia inteiro).</param>
 /// <param name="TermoCliente">Busca parcial e case-insensitive por nome ou telefone do cliente.</param>
+/// <param name="ClienteId">Cliente exato a filtrar (usado pelo relatório de vendas).</param>
+/// <param name="FuncionarioId">Funcionário que fez a venda (usado pelo relatório de vendas).</param>
 /// <param name="FormaPagamento">Forma de pagamento exata a filtrar.</param>
 /// <param name="Status">Situação da venda a filtrar.</param>
 /// <param name="Pagina">Página (1-based).</param>
@@ -20,6 +22,8 @@ public sealed record ListarVendasPaginadoQuery(
     DateTime? PeriodoDe = null,
     DateTime? PeriodoAte = null,
     string? TermoCliente = null,
+    Guid? ClienteId = null,
+    Guid? FuncionarioId = null,
     FormaPagamento? FormaPagamento = null,
     VendaStatus? Status = null,
     int Pagina = 1,

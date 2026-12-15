@@ -18,9 +18,9 @@ using RevendaApp.Web.Features.Clientes.Detalhe;
 namespace RevendaApp.UnitTests.Components;
 
 /// <summary>
-/// Histórico de compras na tela do cliente é paginado no servidor. A tabela precisa continuar com
-/// <c>ServerData</c>: voltar para <c>Items</c> faria a tela carregar todas as compras do cliente de
-/// uma vez, que é exatamente o custo que a paginação eliminou.
+/// Histórico de compras e histórico de pagamentos na tela do cliente são paginados no servidor. As
+/// tabelas precisam continuar com <c>ServerData</c>: voltar para <c>Items</c> faria a tela carregar
+/// todo o histórico do cliente de uma vez, que é exatamente o custo que a paginação eliminou.
 /// </summary>
 public class ClienteDetalheComprasTests
 {
@@ -33,6 +33,7 @@ public class ClienteDetalheComprasTests
     private sealed class SenderDeDetalhe : ISender
     {
         public List<ListarComprasClientePaginadoQuery> ConsultasCompras { get; } = [];
+        public List<ListarPagamentosClientePaginadoQuery> ConsultasPagamentos { get; } = [];
 
         public ValueTask<TResponse> Send<TResponse>(IRequest<TResponse> request, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException("A tela usa as sobrecargas IQuery.");
@@ -47,7 +48,7 @@ public class ClienteDetalheComprasTests
                 case ObterClienteDetalheQuery:
                     return ValueTask.FromResult((TResponse)(object)new ClienteDetalheResult(
                         TenantTeste.EmpresaId, "Maria Souza", "11988887777", "Rua A, 1", 0m, true,
-                        [], [], [], []));
+                        [], [], []));
 
                 case ListarComprasClientePaginadoQuery compras:
                     ConsultasCompras.Add(compras);
@@ -55,6 +56,14 @@ public class ClienteDetalheComprasTests
                         [new VendaHistoricoItem(
                             Guid.NewGuid(), new DateTime(2026, 3, 10, 12, 0, 0),
                             FormaPagamento.Pix, VendaStatus.Pago, 100m, 40m, 0m)],
+                        Total: 1, TotalPaginas: 1));
+
+                case ListarPagamentosClientePaginadoQuery pagamentos:
+                    ConsultasPagamentos.Add(pagamentos);
+                    return ValueTask.FromResult((TResponse)(object)new PagamentosClientePaginados(
+                        [new PagamentoHistoricoItem(
+                            Guid.NewGuid(), new DateTime(2026, 3, 11, 9, 0, 0),
+                            50m, FormaPagamento.Dinheiro, null)],
                         Total: 1, TotalPaginas: 1));
 
                 default:
@@ -79,7 +88,7 @@ public class ClienteDetalheComprasTests
     }
 
     [Fact]
-    public async Task Historico_de_compras_consulta_servidor_paginado_e_mostra_o_pager()
+    public async Task Historico_de_compras_e_pagamentos_consultam_servidor_paginado_e_mostram_o_pager()
     {
         await using var ctx = new BunitContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
@@ -97,11 +106,15 @@ public class ClienteDetalheComprasTests
         cut.WaitForAssertion(() =>
         {
             Assert.NotEmpty(sender.ConsultasCompras);
-            Assert.NotEmpty(cut.FindComponents<MudTablePager>());
+            Assert.NotEmpty(sender.ConsultasPagamentos);
+            // Uma tabela paginada por histórico: compras e pagamentos.
+            Assert.Equal(2, cut.FindComponents<MudTablePager>().Count);
         });
 
         // A primeira página pedida é a 1 (ServerData é 0-based).
         Assert.Equal(1, sender.ConsultasCompras[0].Pagina);
         Assert.Equal(TenantTeste.EmpresaId, sender.ConsultasCompras[0].ClienteId);
+        Assert.Equal(1, sender.ConsultasPagamentos[0].Pagina);
+        Assert.Equal(TenantTeste.EmpresaId, sender.ConsultasPagamentos[0].ClienteId);
     }
 }

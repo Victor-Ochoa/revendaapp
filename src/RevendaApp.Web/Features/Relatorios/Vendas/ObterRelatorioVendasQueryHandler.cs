@@ -30,7 +30,8 @@ public sealed class ObterRelatorioVendasQueryHandler(AppDbContext db, ITenantCon
             .Where(v => v.ExcluidaEm == null
                         && v.DataHora >= periodo.InicioUtc
                         && v.DataHora < periodo.FimUtc
-                        && (query.FuncionarioId == null || v.FuncionarioId == query.FuncionarioId))
+                        && (query.FuncionarioId == null || v.FuncionarioId == query.FuncionarioId)
+                        && (query.ClienteId == null || v.ClienteId == query.ClienteId))
             .ToListAsync(cancellationToken);
 
         // Agrupar em memória: o EF não traduz TimeZoneInfo.
