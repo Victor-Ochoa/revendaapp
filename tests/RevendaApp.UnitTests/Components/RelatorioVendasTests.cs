@@ -62,6 +62,23 @@ public class RelatorioVendasTests
         Assert.Equal(new DateTime(mesAtual.Ano, mesAtual.Mes, mesAtual.DiasNoMes), consulta.PeriodoAte);
     }
 
+    [Fact]
+    public async Task Relatorio_exibe_tabela_por_produto()
+    {
+        await using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.Services.AddMudServices();
+        ctx.Services.AddSingleton<ISender>(new SenderRelatorioComPorFuncionario());
+
+        var cut = ctx.Render<RelatorioVendas>();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("Por produto", cut.Markup, StringComparison.Ordinal);
+            Assert.Contains("Botijão 13kg", cut.Markup, StringComparison.Ordinal);
+        });
+    }
+
     private sealed class SenderRelatorioComPorFuncionario : ISender
     {
         public List<ListarVendasPaginadoQuery> ConsultasVendas { get; } = [];
@@ -98,7 +115,8 @@ public class RelatorioVendasTests
                     0m,
                     1,
                     50m,
-                    [new VendaPorFuncionario(null, "Não informado", 1, 50m, 10m, 0m, 50m)]));
+                    [new VendaPorFuncionario(null, "Não informado", 1, 50m, 10m, 0m, 50m)],
+                    [new VendaPorProduto(Guid.NewGuid(), "Botijão 13kg", 1, 50m, 10m, 0m, 50m)]));
             }
 
             throw new NotSupportedException($"Consulta não esperada: {query.GetType().Name}.");

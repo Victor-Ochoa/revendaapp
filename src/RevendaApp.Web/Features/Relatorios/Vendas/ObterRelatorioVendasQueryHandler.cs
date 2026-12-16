@@ -2,6 +2,7 @@ using Mediator;
 
 using Microsoft.EntityFrameworkCore;
 
+using RevendaApp.Domain.Entities;
 using RevendaApp.Infrastructure;
 using RevendaApp.Infrastructure.Tenancy;
 using RevendaApp.Web.Common;
@@ -90,6 +91,61 @@ public sealed class ObterRelatorioVendasQueryHandler(AppDbContext db, ITenantCon
             vendas.Sum(v => v.Desconto),
             quantidade,
             quantidade == 0 ? 0m : faturamentoTotal / quantidade,
-            porFuncionario);
+            porFuncionario,
+            await AgruparPorProdutoAsync(vendas, cancellationToken));
+    }
+
+    /// <summary>
+    /// Mix de vendas do mês: uma linha por produto, com quantidade, faturamento, lucro, desconto
+    /// e preço médio. Os valores são dos itens — a entrega não é item e não entra aqui, então a
+    /// soma das linhas fecha com o faturamento <b>de itens</b>, não com o card de faturamento.
+    /// O lucro usa <see cref="VendaLucro.ProporcaoReconhecida"/> por venda, para fiado em aberto
+    /// não inflar a coluna.
+    /// </summary>
+    private async Task<IReadOnlyList<VendaPorProduto>> AgruparPorProdutoAsync(
+        IReadOnlyCollection<Venda> vendas, CancellationToken cancellationToken)
+    {
+        // Projeta cada item junto da fração de lucro reconhecida da sua venda antes de agrupar:
+        // o lucro do item é líquido do desconto rateado e o reconhecimento é por venda.
+        var itens = vendas
+            .SelectMany(v => v.Itens.Select(i => new
+            {
+                i.ProdutoId,
+                i.Quantidade,
+                Faturamento = i.ValorTotal - i.DescontoRateado,
+                Lucro = i.Lucro * VendaLucro.ProporcaoReconhecida(v),
+                i.DescontoRateado,
+            }))
+            .ToList();
+
+        if (itens.Count == 0)
+        {
+            return [];
+        }
+
+        // Nomes: consulta tenant-bound (inclui inativos, que continuam válidos no histórico).
+        var produtoIds = itens.Select(i => i.ProdutoId).Distinct().ToList();
+        var nomes = await db.Produtos.AsNoTracking()
+            .Where(p => produtoIds.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id, p => p.Nome, cancellationToken);
+
+        return itens
+            .GroupBy(i => i.ProdutoId)
+            .Select(g =>
+            {
+                var quantidade = g.Sum(i => i.Quantidade);
+                var faturamento = g.Sum(i => i.Faturamento);
+                return new VendaPorProduto(
+                    g.Key,
+                    nomes.GetValueOrDefault(g.Key, "Produto removido"),
+                    quantidade,
+                    faturamento,
+                    g.Sum(i => i.Lucro),
+                    g.Sum(i => i.DescontoRateado),
+                    quantidade == 0 ? 0m : faturamento / quantidade);
+            })
+            .OrderByDescending(p => p.Quantidade)
+            .ThenByDescending(p => p.Faturamento)
+            .ToList();
     }
 }

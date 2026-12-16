@@ -128,6 +128,46 @@
             }
         </MudPaper>
 
+        @* Mix de vendas: uma linha por produto vendido no mês, ordenada por quantidade. O
+           faturamento/lucro são dos itens (a entrega não é item), então os totais desta tabela
+           não incluem as entregas do período. *@
+        <MudPaper Class="pa-4 mb-4">
+            <MudText Typo="Typo.h6" Class="mb-2">Por produto</MudText>
+            @if (_resultado.PorProduto.Count == 0)
+            {
+                <MudText>Nenhum produto vendido neste mês.</MudText>
+            }
+            else
+            {
+                <MudTable Items="_resultado.PorProduto" Dense="true" Hover="true" Breakpoint="Breakpoint.Sm">
+                    <HeaderContent>
+                        <MudTh>Produto</MudTh>
+                        <MudTh Style="text-align:right">Qtd</MudTh>
+                        <MudTh Style="text-align:right">Faturamento</MudTh>
+                        <MudTh Style="text-align:right">Lucro</MudTh>
+                        <MudTh Style="text-align:right">Desconto</MudTh>
+                        <MudTh Style="text-align:right">Ticket médio</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="Produto">@context.Nome</MudTd>
+                        <MudTd DataLabel="Qtd" Style="text-align:right">@context.Quantidade</MudTd>
+                        <MudTd DataLabel="Faturamento" Style="text-align:right">@context.Faturamento.ToString("C")</MudTd>
+                        <MudTd DataLabel="Lucro" Style="text-align:right">@context.Lucro.ToString("C")</MudTd>
+                        <MudTd DataLabel="Desconto" Style="text-align:right">@context.Desconto.ToString("C")</MudTd>
+                        <MudTd DataLabel="Ticket médio" Style="text-align:right">@context.TicketMedio.ToString("C")</MudTd>
+                    </RowTemplate>
+                    <FooterContent>
+                        <MudTd><b>Total de itens</b></MudTd>
+                        <MudTd Style="text-align:right"><b>@_resultado.PorProduto.Sum(p => p.Quantidade)</b></MudTd>
+                        <MudTd Style="text-align:right"><b>@_resultado.PorProduto.Sum(p => p.Faturamento).ToString("C")</b></MudTd>
+                        <MudTd Style="text-align:right"><b>@_resultado.PorProduto.Sum(p => p.Lucro).ToString("C")</b></MudTd>
+                        <MudTd Style="text-align:right"><b>@_resultado.PorProduto.Sum(p => p.Desconto).ToString("C")</b></MudTd>
+                        <MudTd />
+                    </FooterContent>
+                </MudTable>
+            }
+        </MudPaper>
+
         <MudPaper Class="pa-4 mb-4">
             <MudText Typo="Typo.h6" Class="mb-2">Por forma de pagamento</MudText>
             @if (_resultado.PorForma.Count == 0)
