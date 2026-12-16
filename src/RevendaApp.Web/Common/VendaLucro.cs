@@ -10,19 +10,21 @@ namespace RevendaApp.Web.Common;
 /// </summary>
 public static class VendaLucro
 {
-    public static decimal Reconhecido(Venda venda)
+    public static decimal Reconhecido(Venda venda) => venda.LucroTotal * ProporcaoReconhecida(venda);
+
+    /// <summary>
+    /// Fração do lucro da venda que já pode ser reconhecida: 1 para venda paga no ato (ou fiado
+    /// quitado), 0 para fiado em aberto e a fração paga para fiado parcial. Usada também pelos
+    /// relatórios que abrem o lucro por item (ex.: por produto), para a coluna fechar com o total.
+    /// </summary>
+    public static decimal ProporcaoReconhecida(Venda venda)
     {
         if (venda.FormaPagamento != FormaPagamento.Fiado)
         {
-            return venda.LucroTotal;
+            return 1m;
         }
 
-        if (venda.ValorTotal <= 0m)
-        {
-            return 0m;
-        }
-
-        return venda.LucroTotal * (venda.ValorPagoFiado / venda.ValorTotal);
+        return venda.ValorTotal <= 0m ? 0m : venda.ValorPagoFiado / venda.ValorTotal;
     }
 
     public static decimal Reconhecido(IEnumerable<Venda> vendas) => vendas.Sum(Reconhecido);

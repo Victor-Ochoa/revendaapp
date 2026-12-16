@@ -266,6 +266,120 @@ public class ObterRelatorioVendasQueryHandlerTests
     }
 
     [Fact]
+    public async Task Produtos_agrupa_por_produto_com_quantidade_e_faturamento()
+    {
+        var (db, cliente, produto) = await CriarBaseAsync();
+        var agua = new Produto("Água 20L", TipoProduto.Agua, 15m, 8m, 3);
+        db.Produtos.Add(agua);
+        var primeira = new Venda(cliente.Id, FormaPagamento.Pix, new DateTime(2026, 11, 5, 12, 0, 0, DateTimeKind.Utc));
+        primeira.AdicionarItem(produto.Id, 2, 100m, 60m);
+        primeira.AdicionarItem(agua.Id, 3, 15m, 8m);
+        var segunda = new Venda(cliente.Id, FormaPagamento.Dinheiro, new DateTime(2026, 11, 6, 12, 0, 0, DateTimeKind.Utc));
+        segunda.AdicionarItem(produto.Id, 1, 100m, 60m);
+        db.Vendas.AddRange(primeira, segunda);
+        await db.SaveChangesAsync();
+        var handler = new ObterRelatorioVendasQueryHandler(db, TenantTeste.Contexto());
+
+        var resultado = await handler.Handle(new ObterRelatorioVendasQuery(Novembro2026), CancellationToken.None);
+
+        var botijao = resultado.PorProduto.Single(p => p.ProdutoId == produto.Id);
+        Assert.Equal("Botijão 13kg", botijao.Nome);
+        Assert.Equal(3, botijao.Quantidade);
+        Assert.Equal(300m, botijao.Faturamento);
+        Assert.Equal(100m, botijao.TicketMedio);
+        var linhaAgua = resultado.PorProduto.Single(p => p.ProdutoId == agua.Id);
+        Assert.Equal(3, linhaAgua.Quantidade);
+        Assert.Equal(45m, linhaAgua.Faturamento);
+        // Ordenado por quantidade desc e, no empate, pelo maior faturamento.
+        Assert.Equal(produto.Id, resultado.PorProduto[0].ProdutoId);
+        // A soma das linhas é o faturamento de itens (a entrega não é item e não entra aqui).
+        Assert.Equal(345m, resultado.PorProduto.Sum(p => p.Faturamento));
+    }
+
+    [Fact]
+    public async Task Produto_desconta_a_parcela_rateada_do_desconto()
+    {
+        var (db, cliente, produto) = await CriarBaseAsync();
+        var agua = new Produto("Água 20L", TipoProduto.Agua, 100m, 40m, 3);
+        db.Produtos.Add(agua);
+        var venda = new Venda(cliente.Id, FormaPagamento.Pix, new DateTime(2026, 11, 5, 12, 0, 0, DateTimeKind.Utc));
+        venda.AdicionarItem(produto.Id, 1, 100m, 60m);
+        venda.AdicionarItem(agua.Id, 1, 100m, 40m);
+        venda.AplicarDesconto(40m); // 20 para cada item (metade do valor bruto cada)
+        db.Vendas.Add(venda);
+        await db.SaveChangesAsync();
+        var handler = new ObterRelatorioVendasQueryHandler(db, TenantTeste.Contexto());
+
+        var resultado = await handler.Handle(new ObterRelatorioVendasQuery(Novembro2026), CancellationToken.None);
+
+        var botijao = resultado.PorProduto.Single(p => p.ProdutoId == produto.Id);
+        Assert.Equal(20m, botijao.Desconto);
+        Assert.Equal(80m, botijao.Faturamento);
+        Assert.Equal(20m, botijao.Lucro); // (100 − 60) − 20
+        Assert.Equal(80m, botijao.TicketMedio);
+        Assert.Equal(resultado.DescontoTotal, resultado.PorProduto.Sum(p => p.Desconto));
+    }
+
+    [Fact]
+    public async Task Produto_reconhece_lucro_proporcional_ao_pago_no_fiado()
+    {
+        var (db, cliente, produto) = await CriarBaseAsync();
+        var venda = NovaVenda(cliente, produto, FormaPagamento.Fiado, 100m,
+            new DateTime(2026, 11, 5, 12, 0, 0, DateTimeKind.Utc));
+        venda.AbaterFiado(50m);
+        db.Vendas.Add(venda);
+        await db.SaveChangesAsync();
+        var handler = new ObterRelatorioVendasQueryHandler(db, TenantTeste.Contexto());
+
+        var resultado = await handler.Handle(new ObterRelatorioVendasQuery(Novembro2026), CancellationToken.None);
+
+        // Lucro do item = 40; metade paga → 20 — a coluna fecha com o card de lucro.
+        Assert.Equal(20m, resultado.PorProduto.Single().Lucro);
+        Assert.Equal(resultado.LucroTotal, resultado.PorProduto.Sum(p => p.Lucro));
+    }
+
+    [Fact]
+    public async Task Filtro_por_cliente_afeta_tambem_a_tabela_de_produtos()
+    {
+        var (db, maria, produto) = await CriarBaseAsync();
+        var joao = new Cliente("João", "11977776666", "Rua B, 2");
+        var agua = new Produto("Água 20L", TipoProduto.Agua, 15m, 8m, 3);
+        db.Clientes.Add(joao);
+        db.Produtos.Add(agua);
+        db.Vendas.AddRange(
+            NovaVenda(maria, produto, FormaPagamento.Pix, 100m, new DateTime(2026, 11, 5, 12, 0, 0, DateTimeKind.Utc)),
+            NovaVenda(joao, agua, FormaPagamento.Dinheiro, 15m, new DateTime(2026, 11, 6, 12, 0, 0, DateTimeKind.Utc)));
+        await db.SaveChangesAsync();
+        var handler = new ObterRelatorioVendasQueryHandler(db, TenantTeste.Contexto());
+
+        var resultado = await handler.Handle(
+            new ObterRelatorioVendasQuery(Novembro2026, ClienteId: maria.Id), CancellationToken.None);
+
+        var linha = Assert.Single(resultado.PorProduto);
+        Assert.Equal(produto.Id, linha.ProdutoId);
+    }
+
+    [Fact]
+    public async Task Produto_sem_cadastro_aparece_como_removido()
+    {
+        var (db, cliente, _) = await CriarBaseAsync();
+        // Defensivo: item cujo produto não está mais no cadastro não pode quebrar o relatório
+        // (o nome vem de uma consulta separada, não de um Include).
+        var produtoFantasma = Guid.NewGuid();
+        var venda = new Venda(cliente.Id, FormaPagamento.Pix, new DateTime(2026, 11, 5, 12, 0, 0, DateTimeKind.Utc));
+        venda.AdicionarItem(produtoFantasma, 1, 100m, 60m);
+        db.Vendas.Add(venda);
+        await db.SaveChangesAsync();
+        var handler = new ObterRelatorioVendasQueryHandler(db, TenantTeste.Contexto());
+
+        var resultado = await handler.Handle(new ObterRelatorioVendasQuery(Novembro2026), CancellationToken.None);
+
+        var linha = Assert.Single(resultado.PorProduto);
+        Assert.Equal(produtoFantasma, linha.ProdutoId);
+        Assert.Equal("Produto removido", linha.Nome);
+    }
+
+    [Fact]
     public async Task Vendas_sem_empresa_selecionada_lanca()
     {
         var tenant = new FakeTenantContext(empresaId: null, ehSuperAdmin: true);

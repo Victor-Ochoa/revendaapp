@@ -24,10 +24,26 @@ public sealed record RelatorioVendasResult(
     decimal DescontoTotal,
     int QuantidadeVendas,
     decimal TicketMedio,
-    IReadOnlyList<VendaPorFuncionario> PorFuncionario);
+    IReadOnlyList<VendaPorFuncionario> PorFuncionario,
+    IReadOnlyList<VendaPorProduto> PorProduto);
 
 public sealed record VendaPorFuncionario(
     Guid? FuncionarioId,
+    string Nome,
+    int Quantidade,
+    decimal Faturamento,
+    decimal Lucro,
+    decimal Desconto,
+    decimal TicketMedio);
+
+/// <summary>
+/// Um produto vendido no mês. Os valores são dos itens (sem o valor de entrega, que não é item):
+/// <see cref="Faturamento"/> já é líquido do desconto rateado e <see cref="Lucro"/> segue
+/// <c>VendaLucro.Reconhecido</c> — fiado só na proporção paga. <see cref="TicketMedio"/> é o
+/// preço médio praticado por unidade no período.
+/// </summary>
+public sealed record VendaPorProduto(
+    Guid ProdutoId,
     string Nome,
     int Quantidade,
     decimal Faturamento,
