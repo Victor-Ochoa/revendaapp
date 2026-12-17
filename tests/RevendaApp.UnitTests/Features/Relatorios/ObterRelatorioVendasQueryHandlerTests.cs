@@ -8,7 +8,8 @@ namespace RevendaApp.UnitTests.Features.Relatorios;
 
 public class ObterRelatorioVendasQueryHandlerTests
 {
-    private static readonly PeriodoMes Novembro2026 = new(2026, 11);
+    private static readonly PeriodoRelatorio Novembro2026 =
+        new(new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30));
 
     private static async Task<(RevendaApp.Infrastructure.AppDbContext Db, Cliente Cliente, Produto Produto)>
         CriarBaseAsync()
@@ -41,7 +42,7 @@ public class ObterRelatorioVendasQueryHandlerTests
 
         var resultado = await handler.Handle(new ObterRelatorioVendasQuery(Novembro2026), CancellationToken.None);
 
-        Assert.Equal(1, resultado.PorDia.Single(d => d.Dia == 1).Quantidade);
+        Assert.Equal(1, resultado.PorDia.Single(d => d.Dia == new DateOnly(2026, 11, 1)).Quantidade);
     }
 
     [Fact]
@@ -377,6 +378,147 @@ public class ObterRelatorioVendasQueryHandlerTests
         var linha = Assert.Single(resultado.PorProduto);
         Assert.Equal(produtoFantasma, linha.ProdutoId);
         Assert.Equal("Produto removido", linha.Nome);
+    }
+
+    /// <summary>
+    /// Cria a base com a portaria configurada. O <c>Id</c> da <see cref="Empresa"/> é gerado no
+    /// construtor, então ele <b>é</b> o tenant do contexto: o handler lê a portaria pela empresa do
+    /// tenant, e o filtro global precisa enxergar os mesmos clientes que o teste criou.
+    /// </summary>
+    private static async Task<(RevendaApp.Infrastructure.AppDbContext Db, Cliente Maria, Cliente Portaria,
+        Produto Produto, FakeTenantContext Tenant)> CriarBaseComPortariaAsync()
+    {
+        var empresa = new Empresa("empresa-portaria", "Empresa Portaria");
+        var portaria = new Cliente("Portaria", "11955554444", "Rua da Portaria, 0");
+        empresa.DefinirClientePortaria(portaria.Id);
+
+        var db = InMemoryDbContextFactory.Create(empresa.Id);
+        db.Set<Empresa>().Add(empresa);
+        db.Clientes.AddRange(portaria, new Cliente("Maria", "11988887777", "Rua A, 1"));
+        var maria = db.Clientes.Local.Single(c => c.Nome == "Maria");
+        var produto = new Produto("Botijão 13kg", TipoProduto.Gas, 100m, 60m, 5);
+        db.Produtos.Add(produto);
+        await db.SaveChangesAsync();
+
+        return (db, maria, portaria, produto, new FakeTenantContext(empresa.Id));
+    }
+
+    [Fact]
+    public async Task Canal_portaria_conta_somente_as_vendas_do_cliente_de_portaria()
+    {
+        var (db, maria, portaria, produto, tenant) = await CriarBaseComPortariaAsync();
+        db.Vendas.AddRange(
+            NovaVenda(portaria, produto, FormaPagamento.Dinheiro, 100m, new DateTime(2026, 11, 5, 12, 0, 0, DateTimeKind.Utc)),
+            NovaVenda(maria, produto, FormaPagamento.Pix, 40m, new DateTime(2026, 11, 5, 13, 0, 0, DateTimeKind.Utc)));
+        await db.SaveChangesAsync();
+        var handler = new ObterRelatorioVendasQueryHandler(db, tenant);
+
+        var resultado = await handler.Handle(
+            new ObterRelatorioVendasQuery(Novembro2026, Canal: FiltroCanalVenda.Portaria), CancellationToken.None);
+
+        Assert.Equal(100m, resultado.FaturamentoTotal);
+        Assert.Equal(1, resultado.QuantidadeVendas);
+        Assert.Equal(100m, resultado.PorDia.Sum(d => d.Faturamento));
+        Assert.Equal(100m, resultado.PorFuncionario.Sum(f => f.Faturamento));
+        Assert.Equal(100m, resultado.PorProduto.Sum(p => p.Faturamento));
+    }
+
+    [Fact]
+    public async Task Canal_tele_entrega_exclui_as_vendas_do_cliente_de_portaria()
+    {
+        var (db, maria, portaria, produto, tenant) = await CriarBaseComPortariaAsync();
+        db.Vendas.AddRange(
+            NovaVenda(portaria, produto, FormaPagamento.Dinheiro, 100m, new DateTime(2026, 11, 5, 12, 0, 0, DateTimeKind.Utc)),
+            NovaVenda(maria, produto, FormaPagamento.Pix, 40m, new DateTime(2026, 11, 5, 13, 0, 0, DateTimeKind.Utc)));
+        await db.SaveChangesAsync();
+        var handler = new ObterRelatorioVendasQueryHandler(db, tenant);
+
+        var resultado = await handler.Handle(
+            new ObterRelatorioVendasQuery(Novembro2026, Canal: FiltroCanalVenda.TeleEntrega), CancellationToken.None);
+
+        Assert.Equal(40m, resultado.FaturamentoTotal);
+        Assert.Equal(1, resultado.QuantidadeVendas);
+    }
+
+    /// <summary>
+    /// O default <c>Todas</c> soma portaria + tele-entrega: portaria e tele-entrega são recortes do
+    /// mesmo total, não categorias que se somam.
+    /// </summary>
+    [Fact]
+    public async Task Canal_todas_soma_portaria_e_tele_entrega()
+    {
+        var (db, maria, portaria, produto, tenant) = await CriarBaseComPortariaAsync();
+        db.Vendas.AddRange(
+            NovaVenda(portaria, produto, FormaPagamento.Dinheiro, 100m, new DateTime(2026, 11, 5, 12, 0, 0, DateTimeKind.Utc)),
+            NovaVenda(maria, produto, FormaPagamento.Pix, 40m, new DateTime(2026, 11, 5, 13, 0, 0, DateTimeKind.Utc)));
+        await db.SaveChangesAsync();
+        var handler = new ObterRelatorioVendasQueryHandler(db, tenant);
+
+        var portariaResult = await handler.Handle(
+            new ObterRelatorioVendasQuery(Novembro2026, Canal: FiltroCanalVenda.Portaria), CancellationToken.None);
+        var entregaResult = await handler.Handle(
+            new ObterRelatorioVendasQuery(Novembro2026, Canal: FiltroCanalVenda.TeleEntrega), CancellationToken.None);
+        var todasResult = await handler.Handle(
+            new ObterRelatorioVendasQuery(Novembro2026), CancellationToken.None);
+
+        Assert.Equal(140m, todasResult.FaturamentoTotal);
+        Assert.Equal(todasResult.FaturamentoTotal, portariaResult.FaturamentoTotal + entregaResult.FaturamentoTotal);
+    }
+
+    /// <summary>
+    /// Sem portaria configurada, "Portaria"/"Tele-entrega" não têm significado: devolver zero (ou o
+    /// total, no caso de Tele-entrega) seria um número errado sem explicação. Falha alto.
+    /// </summary>
+    [Theory]
+    [InlineData(FiltroCanalVenda.Portaria)]
+    [InlineData(FiltroCanalVenda.TeleEntrega)]
+    public async Task Canal_de_portaria_sem_portaria_configurada_lanca(FiltroCanalVenda canal)
+    {
+        var (db, _, _) = await CriarBaseAsync();
+        var handler = new ObterRelatorioVendasQueryHandler(db, TenantTeste.Contexto());
+
+        var excecao = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            handler.Handle(new ObterRelatorioVendasQuery(Novembro2026, Canal: canal), CancellationToken.None).AsTask());
+
+        Assert.Contains("cliente de portaria", excecao.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Intervalo que cruza meses: cada dia é uma data própria, não "dia 1" repetido.</summary>
+    [Fact]
+    public async Task Periodo_que_cruza_meses_agrupa_por_data()
+    {
+        var (db, cliente, produto) = await CriarBaseAsync();
+        db.Vendas.AddRange(
+            NovaVenda(cliente, produto, FormaPagamento.Pix, 100m, new DateTime(2026, 11, 30, 12, 0, 0, DateTimeKind.Utc)),
+            NovaVenda(cliente, produto, FormaPagamento.Pix, 40m, new DateTime(2026, 12, 1, 12, 0, 0, DateTimeKind.Utc)));
+        await db.SaveChangesAsync();
+        var handler = new ObterRelatorioVendasQueryHandler(db, TenantTeste.Contexto());
+        var periodo = new PeriodoRelatorio(new DateOnly(2026, 11, 29), new DateOnly(2026, 12, 2));
+
+        var resultado = await handler.Handle(new ObterRelatorioVendasQuery(periodo), CancellationToken.None);
+
+        Assert.Equal(2, resultado.PorDia.Count);
+        Assert.Equal(100m, resultado.PorDia.Single(d => d.Dia == new DateOnly(2026, 11, 30)).Faturamento);
+        Assert.Equal(40m, resultado.PorDia.Single(d => d.Dia == new DateOnly(2026, 12, 1)).Faturamento);
+    }
+
+    /// <summary>O período é exatamente o intervalo pedido: o dia anterior e o posterior ficam fora.</summary>
+    [Fact]
+    public async Task Vendas_fora_do_periodo_ficam_de_fora()
+    {
+        var (db, cliente, produto) = await CriarBaseAsync();
+        db.Vendas.AddRange(
+            NovaVenda(cliente, produto, FormaPagamento.Pix, 10m, new DateTime(2026, 11, 4, 12, 0, 0, DateTimeKind.Utc)),
+            NovaVenda(cliente, produto, FormaPagamento.Pix, 100m, new DateTime(2026, 11, 5, 12, 0, 0, DateTimeKind.Utc)),
+            NovaVenda(cliente, produto, FormaPagamento.Pix, 20m, new DateTime(2026, 11, 6, 12, 0, 0, DateTimeKind.Utc)));
+        await db.SaveChangesAsync();
+        var handler = new ObterRelatorioVendasQueryHandler(db, TenantTeste.Contexto());
+        var umDia = new PeriodoRelatorio(new DateOnly(2026, 11, 5), new DateOnly(2026, 11, 5));
+
+        var resultado = await handler.Handle(new ObterRelatorioVendasQuery(umDia), CancellationToken.None);
+
+        Assert.Equal(100m, resultado.FaturamentoTotal);
+        Assert.Equal(1, resultado.QuantidadeVendas);
     }
 
     [Fact]

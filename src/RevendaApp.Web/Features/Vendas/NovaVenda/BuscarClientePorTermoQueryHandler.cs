@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using RevendaApp.Infrastructure;
 using RevendaApp.Infrastructure.Tenancy;
 using RevendaApp.Web.Common;
+using RevendaApp.Web.Common.Empresas;
 
 namespace RevendaApp.Web.Features.Vendas.NovaVenda;
 
@@ -13,25 +14,33 @@ public sealed class BuscarClientePorTermoQueryHandler(AppDbContext db, ITenantCo
     public async ValueTask<IReadOnlyList<ClienteSugestao>> Handle(BuscarClientePorTermoQuery query, CancellationToken cancellationToken)
     {
         // Exige empresa selecionada (autocomplete só busca clientes da empresa).
-        _ = tenant.EmpresaIdRequerida("buscar cliente");
+        var empresaId = tenant.EmpresaIdRequerida("buscar cliente");
 
         var termo = query.Termo.Trim();
         if (termo.Length == 0)
         {
-            return [];
+            // Termo vazio: devolve o cliente de portaria para ele já aparecer na abertura do
+            // autocomplete da Nova Venda. Sem portaria configurada, mantém o comportamento
+            // anterior (nada) — o autocomplete continua exibindo só a opção "Novo cliente".
+            return await BuscarPortariaAsync(empresaId, cancellationToken);
         }
+
+        // O cliente de portaria vem primeiro na ordenação (o operador o procura primeiro); o
+        // desempate continua sendo o nome.
+        var portariaId = await ClientePortaria.ObterIdAsync(db, empresaId, cancellationToken);
 
         // Busca parcial e case-insensitive por nome, telefone ou endereço usando ILIKE do
         // Postgres (EF.Functions.ILike). O backslash "\" é passado como escapeCharacter para
         // que os curingas de LIKE escapados por EscapeLike (%, _) sejam tratados como literal.
         // Sem o escape explícito, o Npgsql gera "ILIKE ... ESCAPE ''" e o "\" não escapa nada.
-        // Ordena por nome e limita aos 10 primeiros para o autocomplete.
+        // Ordena com a portaria na frente e limita aos 10 primeiros para o autocomplete.
         var padrao = $"%{EscapeLike(termo)}%";
         var clientes = await db.Clientes
             .Where(c => EF.Functions.ILike(c.Nome, padrao, "\\")
                 || EF.Functions.ILike(c.Telefone, padrao, "\\")
                 || EF.Functions.ILike(c.Endereco, padrao, "\\"))
-            .OrderBy(c => c.Nome)
+            .OrderByDescending(c => c.Id == portariaId)
+            .ThenBy(c => c.Nome)
             .Take(10)
             .Select(c => new { c.Id, c.Nome, c.Telefone, c.Endereco, c.SaldoDevedor })
             .ToListAsync(cancellationToken);
@@ -47,6 +56,26 @@ public sealed class BuscarClientePorTermoQueryHandler(AppDbContext db, ITenantCo
                 c.Id, c.Nome, c.Telefone, c.Endereco, c.SaldoDevedor,
                 ultimasEntregas.GetValueOrDefault(c.Id)))
             .ToList();
+    }
+
+    /// <summary>
+    /// O cliente de portaria, já no formato de sugestão (com o valor de entrega da última venda),
+    /// para o termo vazio. Reusa <see cref="ObterClienteParaVendaQueryHandler"/> para o valor de
+    /// entrega sair da mesma consulta usada pela pré-seleção.
+    /// </summary>
+    private async Task<IReadOnlyList<ClienteSugestao>> BuscarPortariaAsync(
+        Guid empresaId, CancellationToken cancellationToken)
+    {
+        var portariaId = await ClientePortaria.ObterIdAsync(db, empresaId, cancellationToken);
+        if (portariaId is not { } id)
+        {
+            return [];
+        }
+
+        var sugestao = await new ObterClienteParaVendaQueryHandler(db, tenant)
+            .Handle(new ObterClienteParaVendaQuery(id), cancellationToken);
+
+        return sugestao is null ? [] : [sugestao];
     }
 
     /// <summary>Escapa caracteres curinga de LIKE (%) e underline (_) para busca literal.</summary>

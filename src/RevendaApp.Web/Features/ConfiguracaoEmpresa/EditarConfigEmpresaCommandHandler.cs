@@ -1,3 +1,5 @@
+using FluentValidation;
+
 using Mediator;
 
 using Microsoft.AspNetCore.Components.Authorization;
@@ -60,7 +62,23 @@ public sealed class EditarConfigEmpresaCommandHandler(
             return false;
         }
 
-        var antes = DescritorDeAlteracoesEmpresa.Retratar(empresa);
+        // O cliente de portaria é validado AQUI (não no validador): a checagem precisa do DbSet
+        // filtrado pelo tenant e precisa ser a MESMA consulta que resolve o nome para a auditoria.
+        // Aceitar um id que não existe nesta empresa faria o relatório filtrar por um cliente de
+        // outro tenant — e `Empresas` não tem filtro global para barrar isso por FK.
+        var nomePortariaAntes = await NomeDoClientePortariaAsync(empresa.ClientePortariaId, cancellationToken);
+        if (command.ClientePortariaId is { } portariaId)
+        {
+            var nome = await NomeDoClientePortariaAsync(portariaId, cancellationToken);
+            if (nome is null)
+            {
+                throw new ValidationException(
+                    [new FluentValidation.Results.ValidationFailure(
+                        nameof(command.ClientePortariaId), "Cliente de portaria não encontrado nesta empresa.")]);
+            }
+        }
+
+        var antes = DescritorDeAlteracoesEmpresa.Retratar(empresa, nomePortariaAntes);
 
         // Identificador não é passado de propósito: é imutável após a criação.
         // A UF é normalizada AQUI (único ponto de escrita desta tela): o formulário e a API não
@@ -80,7 +98,13 @@ public sealed class EditarConfigEmpresaCommandHandler(
             command.CorPrimaria,
             command.Logo);
 
-        var detalhes = DescritorDeAlteracoesEmpresa.Descrever(antes, DescritorDeAlteracoesEmpresa.Retratar(empresa));
+        // Chamada separada de propósito: AtualizarDados é compartilhado com a central, que não
+        // conhece a portaria. Ver o comentário em Empresa.DefinirClientePortaria.
+        empresa.DefinirClientePortaria(command.ClientePortariaId);
+
+        var nomePortariaDepois = await NomeDoClientePortariaAsync(empresa.ClientePortariaId, cancellationToken);
+        var detalhes = DescritorDeAlteracoesEmpresa.Descrever(
+            antes, DescritorDeAlteracoesEmpresa.Retratar(empresa, nomePortariaDepois));
 
         // Sem alteração não há evento (mesmo critério da central).
         if (detalhes is null)
@@ -101,5 +125,23 @@ public sealed class EditarConfigEmpresaCommandHandler(
         // Um único SaveChanges: edição + auditoria na mesma transação implícita.
         await db.SaveChangesAsync(cancellationToken);
         return true;
+    }
+
+    /// <summary>
+    /// Nome do cliente na empresa do tenant, ou <c>null</c> quando o id não existe aqui (inclui o
+    /// caso de cliente de outra empresa: o filtro global o esconde).
+    /// </summary>
+    private async Task<string?> NomeDoClientePortariaAsync(Guid? clienteId, CancellationToken cancellationToken)
+    {
+        if (clienteId is not { } id)
+        {
+            return null;
+        }
+
+        return await db.Clientes
+            .AsNoTracking()
+            .Where(c => c.Id == id)
+            .Select(c => c.Nome)
+            .FirstOrDefaultAsync(cancellationToken);
     }
 }

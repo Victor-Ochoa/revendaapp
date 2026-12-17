@@ -37,6 +37,11 @@ public class EmpresaConfiguration : IEntityTypeConfiguration<Empresa>
         builder.Property(e => e.Ativo).HasDefaultValue(true);
         builder.Property(e => e.CriadaEm).IsRequired();
 
+        // Cliente de portaria: coluna simples, SEM FK — `Empresas` não tem filtro por tenant, então
+        // uma FK não impediria apontar para o cliente de outra empresa. A validação é no handler,
+        // contra o DbSet filtrado (mesmo padrão de Funcionario.UsuarioId).
+        builder.Property(e => e.ClientePortariaId);
+
         // Telefones é uma coleção de leitura sem setter; o EF Core persiste via campo de apoio
         // (_telefones) como string única com os telefones separados por ";".
         var telefones = builder.Property(e => e.Telefones)

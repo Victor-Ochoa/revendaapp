@@ -31,7 +31,8 @@ public sealed record ConfigEmpresaDetalhe(
     string? Estado,
     IReadOnlyList<string> Telefones,
     string? CorPrimaria,
-    string? Logo);
+    string? Logo,
+    Guid? ClientePortariaId = null);
 
 /// <summary>
 /// Handler do detalhe da empresa do tenant. Começa por
@@ -65,6 +66,7 @@ public sealed class ObterConfigEmpresaQueryHandler(AppDbContext db, ITenantConte
                 empresa.Estado,
                 empresa.Telefones.ToList(),
                 empresa.CorPrimaria,
-                empresa.Logo);
+                empresa.Logo,
+                empresa.ClientePortariaId);
     }
 }

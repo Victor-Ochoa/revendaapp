@@ -24,7 +24,13 @@ public static class DescritorDeAlteracoesEmpresa
     /// Copia os campos editáveis da empresa. Feito <b>antes</b> da mutação porque
     /// <see cref="Empresa.AtualizarDados"/> sobrescreve os valores no lugar.
     /// </summary>
-    public static RetratoEmpresa Retratar(Empresa empresa) => new(
+    /// <param name="empresa">Empresa a retratar.</param>
+    /// <param name="nomeClientePortaria">
+    /// Nome do cliente de portaria, quando quem chama já o resolveu. Serve só para a leitura do
+    /// resumo: o Guid não diz nada a quem audita. Sem ele, um id recém-definido aparece como
+    /// "(definido)".
+    /// </param>
+    public static RetratoEmpresa Retratar(Empresa empresa, string? nomeClientePortaria = null) => new(
         empresa.Nome,
         empresa.Cnpj,
         empresa.Endereco,
@@ -35,7 +41,9 @@ public static class DescritorDeAlteracoesEmpresa
         empresa.Estado,
         empresa.Telefones.ToList(),
         empresa.CorPrimaria,
-        empresa.Logo);
+        empresa.Logo,
+        empresa.ClientePortariaId,
+        nomeClientePortaria);
 
     /// <summary>
     /// Monta o resumo em pt-BR a partir de dois retratos. O logo é descrito como
@@ -71,6 +79,11 @@ public static class DescritorDeAlteracoesEmpresa
             linhas.Add($"Logo: {DescreverLogo(antes.Logo)} → {DescreverLogo(depois.Logo)}");
         }
 
+        if (antes.ClientePortariaId != depois.ClientePortariaId)
+        {
+            linhas.Add($"Cliente de portaria: {DescreverPortaria(antes)} → {DescreverPortaria(depois)}");
+        }
+
         if (linhas.Count == 0)
         {
             return null;
@@ -94,6 +107,15 @@ public static class DescritorDeAlteracoesEmpresa
 
     private static string DescreverLogo(string? logo) => string.IsNullOrEmpty(logo) ? "removido" : "definido";
 
+    /// <summary>
+    /// Nome do cliente de portaria quando conhecido; "(definido)" quando há id mas o nome não foi
+    /// resolvido (ex.: a central editando uma empresa com portaria configurada); "(nenhum)" quando
+    /// não há portaria.
+    /// </summary>
+    private static string DescreverPortaria(RetratoEmpresa retrato) => retrato.ClientePortariaId is null
+        ? "(nenhum)"
+        : retrato.NomeClientePortaria ?? "(definido)";
+
     /// <summary>Valores dos campos editáveis no momento da leitura (comparação antes/depois).</summary>
     public sealed record RetratoEmpresa(
         string Nome,
@@ -106,5 +128,7 @@ public static class DescritorDeAlteracoesEmpresa
         string? Estado,
         IReadOnlyList<string> Telefones,
         string? CorPrimaria,
-        string? Logo);
+        string? Logo,
+        Guid? ClientePortariaId = null,
+        string? NomeClientePortaria = null);
 }

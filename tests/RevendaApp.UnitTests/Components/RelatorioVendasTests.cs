@@ -60,6 +60,9 @@ public class RelatorioVendasTests
         Assert.Equal(1, consulta.Pagina);
         Assert.Equal(new DateTime(mesAtual.Ano, mesAtual.Mes, 1), consulta.PeriodoDe);
         Assert.Equal(new DateTime(mesAtual.Ano, mesAtual.Mes, mesAtual.DiasNoMes), consulta.PeriodoAte);
+        // Sem canal escolhido, nenhum recorte de cliente vai para a listagem.
+        Assert.Null(consulta.ClienteId);
+        Assert.Null(consulta.ClienteIdExcluido);
     }
 
     [Fact]
@@ -98,6 +101,11 @@ public class RelatorioVendasTests
                 return ValueTask.FromResult((TResponse)(object)new List<ClienteSugestao>());
             }
 
+            if (query is ObterClientePortariaQuery)
+            {
+                return ValueTask.FromResult((TResponse)(object)null!);
+            }
+
             if (query is ListarVendasPaginadoQuery vendas)
             {
                 ConsultasVendas.Add(vendas);
@@ -107,7 +115,7 @@ public class RelatorioVendasTests
             if (query is ObterRelatorioVendasQuery)
             {
                 return ValueTask.FromResult((TResponse)(object)new RelatorioVendasResult(
-                    new PeriodoMes(2026, 11),
+                    new PeriodoRelatorio(new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30)),
                     [],
                     [],
                     50m,

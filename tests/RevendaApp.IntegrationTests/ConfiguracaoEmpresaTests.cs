@@ -392,6 +392,136 @@ public class ConfiguracaoEmpresaTests(DatabaseFixture fixture) : IClassFixture<D
     }
 
     // ---------------------------------------------------------------------------------------
+    // Cliente de portaria
+    // ---------------------------------------------------------------------------------------
+
+    /// <summary>Cria um cliente na empresa informada (contexto tenant-bound).</summary>
+    private async Task<Cliente> CriarClienteAsync(Guid empresaId, string nome, string telefone)
+    {
+        await using var db = fixture.CreateDbContext(empresaId);
+        var cliente = new Cliente(nome, telefone, "Rua do Cliente, 1");
+        db.Clientes.Add(cliente);
+        await db.SaveChangesAsync();
+        return cliente;
+    }
+
+    [Fact]
+    public async Task Admin_configura_o_cliente_de_portaria_e_a_auditoria_mostra_o_nome()
+    {
+        var (empresa, admin) = await CriarEmpresaEAdminAsync("Empresa Portaria");
+        var portaria = await CriarClienteAsync(empresa.Id, "Portaria", "11955550000");
+
+        await using var servicos = CriarServicos(empresa.Id, admin.Email!);
+
+        var editado = await servicos.Handler.Handle(
+            new EditarConfigEmpresaCommand("Empresa Portaria", ClientePortariaId: portaria.Id),
+            CancellationToken.None);
+
+        Assert.True(editado);
+
+        using var db = fixture.CreateDbContextCentral();
+        var atualizada = await db.Set<Empresa>().SingleAsync(e => e.Id == empresa.Id);
+        Assert.Equal(portaria.Id, atualizada.ClientePortariaId);
+
+        // A trilha mostra o NOME do cliente, nunca o Guid (ilegível para quem audita).
+        var registro = Assert.Single(await db.Set<RegistroAuditoria>().ToListAsync());
+        Assert.Contains("Cliente de portaria", registro.Detalhes, StringComparison.Ordinal);
+        Assert.Contains("Portaria", registro.Detalhes, StringComparison.Ordinal);
+        Assert.DoesNotContain(portaria.Id.ToString(), registro.Detalhes, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Admin_limpa_o_cliente_de_portaria()
+    {
+        var (empresa, admin) = await CriarEmpresaEAdminAsync("Empresa Portaria Limpar");
+        var portaria = await CriarClienteAsync(empresa.Id, "Portaria", "11955550001");
+
+        await using var servicos = CriarServicos(empresa.Id, admin.Email!);
+
+        await servicos.Handler.Handle(
+            new EditarConfigEmpresaCommand("Empresa Portaria Limpar", ClientePortariaId: portaria.Id),
+            CancellationToken.None);
+        await servicos.Handler.Handle(
+            new EditarConfigEmpresaCommand("Empresa Portaria Limpar", ClientePortariaId: null),
+            CancellationToken.None);
+
+        using var db = fixture.CreateDbContextCentral();
+        Assert.Null(await db.Set<Empresa>()
+            .Where(e => e.Id == empresa.Id).Select(e => e.ClientePortariaId).SingleAsync());
+    }
+
+    /// <summary>
+    /// Um id de cliente de OUTRA empresa não pode ser aceito: `Empresas` não tem filtro por tenant,
+    /// então a validação é a consulta ao `Clientes` filtrado. Aceitar o id faria o relatório da
+    /// empresa A filtrar pelo cliente de B.
+    /// </summary>
+    [Fact]
+    public async Task Cliente_de_portaria_de_outra_empresa_e_recusado()
+    {
+        var (empresaA, adminA) = await CriarEmpresaEAdminAsync("Empresa Portaria A");
+        var (empresaB, _) = await CriarEmpresaEAdminAsync("Empresa Portaria B");
+        var portariaDeB = await CriarClienteAsync(empresaB.Id, "Portaria de B", "11955550002");
+
+        await using var servicos = CriarServicos(empresaA.Id, adminA.Email!);
+
+        var excecao = await Assert.ThrowsAsync<FluentValidation.ValidationException>(async () =>
+            await servicos.Handler.Handle(
+                new EditarConfigEmpresaCommand("Empresa Portaria A", ClientePortariaId: portariaDeB.Id),
+                CancellationToken.None));
+
+        Assert.Contains(excecao.Errors, e => e.ErrorMessage.Contains("não encontrado", StringComparison.OrdinalIgnoreCase));
+
+        using var db = fixture.CreateDbContextCentral();
+        Assert.Null(await db.Set<Empresa>()
+            .Where(e => e.Id == empresaA.Id).Select(e => e.ClientePortariaId).SingleAsync());
+    }
+
+    [Fact]
+    public async Task ObterConfigEmpresa_traz_o_cliente_de_portaria()
+    {
+        var (empresa, admin) = await CriarEmpresaEAdminAsync("Empresa Portaria Consulta");
+        var portaria = await CriarClienteAsync(empresa.Id, "Portaria", "11955550003");
+
+        await using var servicos = CriarServicos(empresa.Id, admin.Email!);
+        await servicos.Handler.Handle(
+            new EditarConfigEmpresaCommand("Empresa Portaria Consulta", ClientePortariaId: portaria.Id),
+            CancellationToken.None);
+
+        var detalhe = await servicos.ObterQuery.Handle(new ObterConfigEmpresaQuery(), CancellationToken.None);
+
+        Assert.NotNull(detalhe);
+        Assert.Equal(portaria.Id, detalhe.ClientePortariaId);
+    }
+
+    /// <summary>
+    /// A central edita a empresa por outro comando (<c>EditarEmpresaCommand</c>), que não conhece a
+    /// portaria. Uma edição da central não pode apagar a configuração do admin da empresa.
+    /// </summary>
+    [Fact]
+    public async Task Edicao_da_central_preserva_o_cliente_de_portaria()
+    {
+        var (empresa, admin) = await CriarEmpresaEAdminAsync("Empresa Portaria Central");
+        var portaria = await CriarClienteAsync(empresa.Id, "Portaria", "11955550004");
+
+        await using var servicosEmpresa = CriarServicos(empresa.Id, admin.Email!);
+        await servicosEmpresa.Handler.Handle(
+            new EditarConfigEmpresaCommand("Empresa Portaria Central", ClientePortariaId: portaria.Id),
+            CancellationToken.None);
+
+        // A central (super admin sem empresa) renomeia a empresa por outro handler.
+        await using var servicosCentral = CriarServicos(empresaId: null, usuario: "super@revenda.app.com.br");
+        await servicosCentral.EditarEmpresaHandler.Handle(
+            new RevendaApp.Web.Features.Central.EditarEmpresa.EditarEmpresaCommand(
+                empresa.Id, "Empresa Portaria Central Renomeada"),
+            CancellationToken.None);
+
+        using var db = fixture.CreateDbContextCentral();
+        var atualizada = await db.Set<Empresa>().SingleAsync(e => e.Id == empresa.Id);
+        Assert.Equal("Empresa Portaria Central Renomeada", atualizada.Nome);
+        Assert.Equal(portaria.Id, atualizada.ClientePortariaId);
+    }
+
+    // ---------------------------------------------------------------------------------------
     // Helpers
     // ---------------------------------------------------------------------------------------
 
@@ -508,6 +638,8 @@ public class ConfiguracaoEmpresaTests(DatabaseFixture fixture) : IClassFixture<D
             Handler = new EditarConfigEmpresaCommandHandler(db, tenant, usuarioAutenticado, authProvider);
             ObterQuery = new ObterConfigEmpresaQueryHandler(db, tenant);
             Validator = new EditarConfigEmpresaCommandValidator();
+            EditarEmpresaHandler = new RevendaApp.Web.Features.Central.EditarEmpresa.EditarEmpresaCommandHandler(
+                db, tenant, authProvider);
         }
 
         public EditarConfigEmpresaCommandHandler Handler { get; }
@@ -515,6 +647,9 @@ public class ConfiguracaoEmpresaTests(DatabaseFixture fixture) : IClassFixture<D
         public ObterConfigEmpresaQueryHandler ObterQuery { get; }
 
         public EditarConfigEmpresaCommandValidator Validator { get; }
+
+        /// <summary>Handler da central — usado para provar que a edição dela preserva a portaria.</summary>
+        public RevendaApp.Web.Features.Central.EditarEmpresa.EditarEmpresaCommandHandler EditarEmpresaHandler { get; }
 
         public async ValueTask DisposeAsync()
         {

@@ -50,6 +50,18 @@ public class Empresa
     /// <summary>Indica se a empresa está ativa (empresa inativa não loga).</summary>
     public bool Ativo { get; private set; }
 
+    /// <summary>
+    /// Cliente que representa as vendas de portaria (balcão) da empresa; <c>null</c> = não
+    /// configurado. No relatório de vendas, "Portaria" é só ele e "Tele-entrega" é todos menos ele.
+    /// </summary>
+    /// <remarks>
+    /// Sem FK nem navegação, de propósito: a tabela <c>Empresas</c> não tem filtro por tenant, então
+    /// uma FK para <c>Clientes</c> não impediria apontar para o cliente de OUTRA empresa. Quem
+    /// grava valida o id contra o <c>db.Clientes</c> filtrado (mesmo padrão de
+    /// <see cref="Funcionario.UsuarioId"/>).
+    /// </remarks>
+    public Guid? ClientePortariaId { get; private set; }
+
     public DateTime CriadaEm { get; private set; }
 
     /// <summary>Construtor exigido pelo EF Core.</summary>
@@ -116,6 +128,18 @@ public class Empresa
     /// <summary>Remove tudo que não for dígito, para comparar telefones de forma consistente.</summary>
     public static string NormalizarTelefone(string telefone) =>
         new(telefone.Where(char.IsDigit).ToArray());
+
+    /// <summary>
+    /// Define (ou limpa, com <c>null</c>) o cliente que representa as vendas de portaria.
+    /// </summary>
+    /// <remarks>
+    /// Método <b>separado</b> de <see cref="AtualizarDados"/>: a central edita a empresa por
+    /// <c>AtualizarDados</c> e não conhece este campo. Se ele fosse um parâmetro opcional com
+    /// default <c>null</c> lá, todo salvamento da central apagaria a portaria configurada pelo admin
+    /// da empresa. A validação de que o cliente é desta empresa é do handler (ver o comentário da
+    /// propriedade).
+    /// </remarks>
+    public void DefinirClientePortaria(Guid? clienteId) => ClientePortariaId = clienteId;
 
     /// <summary>
     /// UF em maiúsculas, sem espaços nas pontas; vazio vira <c>null</c>. Normalizar na entidade

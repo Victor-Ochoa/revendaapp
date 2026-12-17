@@ -7,254 +7,313 @@
 @using RevendaApp.Web.Common.Relatorios
 @using RevendaApp.Web.Features.Admin.Vendas
 @using RevendaApp.Web.Features.Despesas.Funcionarios
-@using RevendaApp.Web.Features.Relatorios.Shell
 @using RevendaApp.Web.Features.Relatorios.Vendas
 @using RevendaApp.Web.Features.Vendas.NovaVenda
 @inject ISender Sender
 
-<PageTitle>Vendas do mês</PageTitle>
+<PageTitle>Vendas</PageTitle>
 
-<RelatorioShell Titulo="Vendas do mês"
-                Descricao="Faturamento, lucro, ticket e desconto por dia e por forma de pagamento."
-                Mes="_periodo.Mes"
-                Ano="_periodo.Ano"
-                OnPeriodoAlterado="TrocarPeriodoAsync">
-    @if (_resultado is null)
+@* Cabeçalho próprio (não usa o RelatorioShell, que é só mês/ano): este relatório tem período livre
+   e o recorte portaria × tele-entrega. *@
+<MudPaper Class="pa-4 mb-4">
+    <div class="d-flex flex-wrap align-center gap-4 mb-2">
+        <div>
+            <MudText Typo="Typo.h5">Vendas</MudText>
+            <MudText Typo="Typo.body2">Faturamento, lucro, ticket e desconto por dia e por forma de pagamento.</MudText>
+        </div>
+        <MudSpacer />
+        <MudSelect T="PresetPeriodo" Value="_preset" ValueChanged="TrocarPresetAsync"
+                   Label="Período" Variant="Variant.Outlined" Dense="true" Style="max-width: 220px;">
+            <MudSelectItem T="PresetPeriodo" Value="PresetPeriodo.Hoje">Hoje</MudSelectItem>
+            <MudSelectItem T="PresetPeriodo" Value="PresetPeriodo.SemanaAtual">Esta semana</MudSelectItem>
+            <MudSelectItem T="PresetPeriodo" Value="PresetPeriodo.Ultimos7Dias">Últimos 7 dias</MudSelectItem>
+            <MudSelectItem T="PresetPeriodo" Value="PresetPeriodo.EsteMes">Este mês</MudSelectItem>
+            <MudSelectItem T="PresetPeriodo" Value="PresetPeriodo.Personalizado">Personalizado</MudSelectItem>
+        </MudSelect>
+    </div>
+
+    @if (_preset == PresetPeriodo.Personalizado)
     {
-        <MudProgressCircular Indeterminate="true" />
+        <div class="d-flex flex-wrap gap-4">
+            <MudDatePicker Label="De" Date="_de" DateChanged="AoMudarDeAsync" Variant="Variant.Outlined"
+                           Style="max-width: 220px;" />
+            <MudDatePicker Label="Até" Date="_ate" DateChanged="AoMudarAteAsync" Variant="Variant.Outlined"
+                           Style="max-width: 220px;" />
+        </div>
     }
     else
     {
-        <div class="d-flex flex-wrap gap-2 mb-4">
-            <MudSelect T="Guid?" @bind-Value="_funcionarioFiltro" @bind-Value:after="CarregarAsync"
-                       Label="Funcionário" Variant="Variant.Outlined" Dense="true" Style="max-width: 320px;">
-                <MudSelectItem T="Guid?" Value="@((Guid?)null)">Todos os funcionários</MudSelectItem>
-                @foreach (var funcionario in _funcionarios)
-                {
-                    <MudSelectItem T="Guid?" Value="@((Guid?)funcionario.Id)">@funcionario.Nome</MudSelectItem>
-                }
-            </MudSelect>
+        <MudText Typo="Typo.caption" Color="Color.Secondary">@_periodo.Rotulo</MudText>
+    }
+</MudPaper>
 
-            @* Filtro por cliente: seleciona UM cliente (ClienteId), não um texto — homônimos não se
-               misturam e os agregados ficam consistentes com a tabela de vendas individuais. *@
-            <MudAutocomplete T="ClienteSugestao" @bind-Value="_clienteFiltro"
-                             SearchFunc="BuscarClientesAsync"
-                             ToStringFunc="@(cliente => cliente is null ? "" : $"{cliente.Nome} - {cliente.Telefone}")"
-                             Label="Cliente" Variant="Variant.Outlined" Dense="true"
-                             Style="max-width: 320px;" Immediate="true" Clearable="true"
-                             CoerceValue="false" ResetValueOnEmptyText="false"
-                             MinCharacters="1" DebounceInterval="300"
-                             @bind-Value:after="CarregarAsync">
-                <ItemTemplate>
-                    <span>@context.Nome - @context.Telefone - @context.Endereco</span>
-                </ItemTemplate>
-            </MudAutocomplete>
-        </div>
+@if (_erro is not null)
+{
+    <MudAlert Severity="MudBlazor.Severity.Warning" Class="mb-4">@_erro</MudAlert>
+}
+else if (_resultado is null)
+{
+    <MudProgressCircular Indeterminate="true" />
+}
+else
+{
+    <div class="d-flex flex-wrap gap-2 mb-4">
+        @* Portaria × tele-entrega. As opções de portaria ficam desabilitadas sem cliente
+           configurado em Configurações → Minha Empresa (o handler também recusa). *@
+        <MudSelect T="FiltroCanalVenda" @bind-Value="_canal" @bind-Value:after="CarregarAsync"
+                   Label="Canal" Variant="Variant.Outlined" Dense="true" Style="max-width: 260px;">
+            <MudSelectItem T="FiltroCanalVenda" Value="FiltroCanalVenda.Todas">Todas as vendas</MudSelectItem>
+            <MudSelectItem T="FiltroCanalVenda" Value="FiltroCanalVenda.Portaria"
+                           Disabled="@(_portaria is null)">
+                @( _portaria is null ? "Portaria (configure o cliente)" : $"Portaria — {_portaria.Nome}" )
+            </MudSelectItem>
+            <MudSelectItem T="FiltroCanalVenda" Value="FiltroCanalVenda.TeleEntrega"
+                           Disabled="@(_portaria is null)">
+                Tele-entrega
+            </MudSelectItem>
+        </MudSelect>
 
-        <MudGrid Class="mb-4">
-            <MudItem xs="6" md="3">
-                <MudPaper Class="pa-4">
-                    <MudText Typo="Typo.caption">Faturamento</MudText>
-                    <MudText Typo="Typo.h5">@_resultado.FaturamentoTotal.ToString("C")</MudText>
-                </MudPaper>
-            </MudItem>
-            <MudItem xs="6" md="3">
-                <MudPaper Class="pa-4">
-                    <MudText Typo="Typo.caption">Lucro</MudText>
-                    <MudText Typo="Typo.h5">@_resultado.LucroTotal.ToString("C")</MudText>
-                </MudPaper>
-            </MudItem>
-            <MudItem xs="6" md="3">
-                <MudPaper Class="pa-4">
-                    <MudText Typo="Typo.caption">Ticket médio</MudText>
-                    <MudText Typo="Typo.h5">@_resultado.TicketMedio.ToString("C")</MudText>
-                </MudPaper>
-            </MudItem>
-            <MudItem xs="6" md="3">
-                <MudPaper Class="pa-4">
-                    <MudText Typo="Typo.caption">Vendas</MudText>
-                    <MudText Typo="Typo.h5">@_resultado.QuantidadeVendas</MudText>
-                </MudPaper>
-            </MudItem>
-        </MudGrid>
+        <MudSelect T="Guid?" @bind-Value="_funcionarioFiltro" @bind-Value:after="CarregarAsync"
+                   Label="Funcionário" Variant="Variant.Outlined" Dense="true" Style="max-width: 320px;">
+            <MudSelectItem T="Guid?" Value="@((Guid?)null)">Todos os funcionários</MudSelectItem>
+            @foreach (var funcionario in _funcionarios)
+            {
+                <MudSelectItem T="Guid?" Value="@((Guid?)funcionario.Id)">@funcionario.Nome</MudSelectItem>
+            }
+        </MudSelect>
 
-        <MudPaper Class="pa-4 mb-4">
-            <MudText Typo="Typo.h6" Class="mb-2">Faturamento e lucro por dia</MudText>
-            @if (_resultado.PorDia.Count == 0)
-            {
-                <MudText>Nenhuma venda registrada neste mês ainda.</MudText>
-            }
-            else
-            {
-                <MudChart T="double" ChartType="ChartType.Line" ChartSeries="_seriePorDia" ChartLabels="_rotulosDias"
-                          Width="100%" Height="300px" />
-            }
-        </MudPaper>
+        @* Filtro por cliente: seleciona UM cliente (ClienteId), não um texto — homônimos não se
+           misturam e os agregados ficam consistentes com a tabela de vendas individuais. O termo
+           vazio já traz o cliente de portaria (portaria primeiro na busca). *@
+        <MudAutocomplete T="ClienteSugestao" @bind-Value="_clienteFiltro"
+                         SearchFunc="BuscarClientesAsync"
+                         ToStringFunc="@(cliente => cliente is null ? "" : $"{cliente.Nome} - {cliente.Telefone}")"
+                         Label="Cliente" Variant="Variant.Outlined" Dense="true"
+                         Style="max-width: 320px;" Immediate="true" Clearable="true"
+                         CoerceValue="false" ResetValueOnEmptyText="false"
+                         MinCharacters="0" DebounceInterval="300"
+                         @bind-Value:after="CarregarAsync">
+            <ItemTemplate>
+                <span>@context.Nome - @context.Telefone - @context.Endereco</span>
+            </ItemTemplate>
+        </MudAutocomplete>
+    </div>
 
-        <MudPaper Class="pa-4 mb-4">
-            <MudText Typo="Typo.h6" Class="mb-2">Por funcionário</MudText>
-            @if (_resultado.PorFuncionario.Count == 0)
-            {
-                <MudText>Nenhuma venda neste mês.</MudText>
-            }
-            else
-            {
-                <MudTable Items="_resultado.PorFuncionario" Dense="true" Hover="true">
-                    <HeaderContent>
-                        <MudTh>Funcionário</MudTh>
-                        <MudTh Style="text-align:right">Vendas</MudTh>
-                        <MudTh Style="text-align:right">Faturamento</MudTh>
-                        <MudTh Style="text-align:right">Lucro</MudTh>
-                        <MudTh Style="text-align:right">Desconto</MudTh>
-                        <MudTh Style="text-align:right">Ticket médio</MudTh>
-                    </HeaderContent>
-                    <RowTemplate>
-                        <MudTd DataLabel="Funcionário">@context.Nome</MudTd>
-                        <MudTd DataLabel="Vendas" Style="text-align:right">@context.Quantidade</MudTd>
-                        <MudTd DataLabel="Faturamento" Style="text-align:right">@context.Faturamento.ToString("C")</MudTd>
-                        <MudTd DataLabel="Lucro" Style="text-align:right">@context.Lucro.ToString("C")</MudTd>
-                        <MudTd DataLabel="Desconto" Style="text-align:right">@context.Desconto.ToString("C")</MudTd>
-                        <MudTd DataLabel="Ticket médio" Style="text-align:right">@context.TicketMedio.ToString("C")</MudTd>
-                    </RowTemplate>
-                    <FooterContent>
-                        <MudTd><b>Total</b></MudTd>
-                        <MudTd Style="text-align:right"><b>@_resultado.QuantidadeVendas</b></MudTd>
-                        <MudTd Style="text-align:right"><b>@_resultado.FaturamentoTotal.ToString("C")</b></MudTd>
-                        <MudTd Style="text-align:right"><b>@_resultado.LucroTotal.ToString("C")</b></MudTd>
-                        <MudTd Style="text-align:right"><b>@_resultado.DescontoTotal.ToString("C")</b></MudTd>
-                        <MudTd />
-                    </FooterContent>
-                </MudTable>
-            }
-        </MudPaper>
+    <MudGrid Class="mb-4">
+        <MudItem xs="6" md="3">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.caption">Faturamento</MudText>
+                <MudText Typo="Typo.h5">@_resultado.FaturamentoTotal.ToString("C")</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="6" md="3">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.caption">Lucro</MudText>
+                <MudText Typo="Typo.h5">@_resultado.LucroTotal.ToString("C")</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="6" md="3">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.caption">Ticket médio</MudText>
+                <MudText Typo="Typo.h5">@_resultado.TicketMedio.ToString("C")</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="6" md="3">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.caption">Vendas</MudText>
+                <MudText Typo="Typo.h5">@_resultado.QuantidadeVendas</MudText>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
 
-        @* Mix de vendas: uma linha por produto vendido no mês, ordenada por quantidade. O
-           faturamento/lucro são dos itens (a entrega não é item), então os totais desta tabela
-           não incluem as entregas do período. *@
-        <MudPaper Class="pa-4 mb-4">
-            <MudText Typo="Typo.h6" Class="mb-2">Por produto</MudText>
-            @if (_resultado.PorProduto.Count == 0)
-            {
-                <MudText>Nenhum produto vendido neste mês.</MudText>
-            }
-            else
-            {
-                <MudTable Items="_resultado.PorProduto" Dense="true" Hover="true" Breakpoint="Breakpoint.Sm">
-                    <HeaderContent>
-                        <MudTh>Produto</MudTh>
-                        <MudTh Style="text-align:right">Qtd</MudTh>
-                        <MudTh Style="text-align:right">Faturamento</MudTh>
-                        <MudTh Style="text-align:right">Lucro</MudTh>
-                        <MudTh Style="text-align:right">Desconto</MudTh>
-                        <MudTh Style="text-align:right">Ticket médio</MudTh>
-                    </HeaderContent>
-                    <RowTemplate>
-                        <MudTd DataLabel="Produto">@context.Nome</MudTd>
-                        <MudTd DataLabel="Qtd" Style="text-align:right">@context.Quantidade</MudTd>
-                        <MudTd DataLabel="Faturamento" Style="text-align:right">@context.Faturamento.ToString("C")</MudTd>
-                        <MudTd DataLabel="Lucro" Style="text-align:right">@context.Lucro.ToString("C")</MudTd>
-                        <MudTd DataLabel="Desconto" Style="text-align:right">@context.Desconto.ToString("C")</MudTd>
-                        <MudTd DataLabel="Ticket médio" Style="text-align:right">@context.TicketMedio.ToString("C")</MudTd>
-                    </RowTemplate>
-                    <FooterContent>
-                        <MudTd><b>Total de itens</b></MudTd>
-                        <MudTd Style="text-align:right"><b>@_resultado.PorProduto.Sum(p => p.Quantidade)</b></MudTd>
-                        <MudTd Style="text-align:right"><b>@_resultado.PorProduto.Sum(p => p.Faturamento).ToString("C")</b></MudTd>
-                        <MudTd Style="text-align:right"><b>@_resultado.PorProduto.Sum(p => p.Lucro).ToString("C")</b></MudTd>
-                        <MudTd Style="text-align:right"><b>@_resultado.PorProduto.Sum(p => p.Desconto).ToString("C")</b></MudTd>
-                        <MudTd />
-                    </FooterContent>
-                </MudTable>
-            }
-        </MudPaper>
+    <MudPaper Class="pa-4 mb-4">
+        <MudText Typo="Typo.h6" Class="mb-2">Faturamento e lucro por dia</MudText>
+        @if (_resultado.PorDia.Count == 0)
+        {
+            <MudText>Nenhuma venda registrada neste período.</MudText>
+        }
+        else
+        {
+            <MudChart T="double" ChartType="ChartType.Line" ChartSeries="_seriePorDia" ChartLabels="_rotulosDias"
+                      Width="100%" Height="300px" />
+        }
+    </MudPaper>
 
-        <MudPaper Class="pa-4 mb-4">
-            <MudText Typo="Typo.h6" Class="mb-2">Por forma de pagamento</MudText>
-            @if (_resultado.PorForma.Count == 0)
-            {
-                <MudText>Nenhuma venda neste mês.</MudText>
-            }
-            else
-            {
-                <MudTable Items="_resultado.PorForma" Dense="true" Hover="true">
-                    <HeaderContent>
-                        <MudTh>Forma</MudTh>
-                        <MudTh Style="text-align:right">Quantidade</MudTh>
-                        <MudTh Style="text-align:right">Valor</MudTh>
-                    </HeaderContent>
-                    <RowTemplate>
-                        <MudTd DataLabel="Forma">@context.Forma.Rotulo()</MudTd>
-                        <MudTd DataLabel="Quantidade" Style="text-align:right">@context.Quantidade</MudTd>
-                        <MudTd DataLabel="Valor" Style="text-align:right">@context.Valor.ToString("C")</MudTd>
-                    </RowTemplate>
-                    <FooterContent>
-                        <MudTd><b>Total</b></MudTd>
-                        <MudTd Style="text-align:right"><b>@_resultado.QuantidadeVendas</b></MudTd>
-                        <MudTd Style="text-align:right"><b>@_resultado.FaturamentoTotal.ToString("C")</b></MudTd>
-                    </FooterContent>
-                </MudTable>
-            }
-        </MudPaper>
-
-        @* Vendas individuais: paginadas no servidor (um mês pode ter milhares de vendas) e com os
-           mesmos filtros dos agregados, então o total da tabela fecha com os cards acima. *@
-        <MudPaper Class="pa-4">
-            <MudText Typo="Typo.h6" Class="mb-2">Vendas do período</MudText>
-            <MudTable T="VendaAdminListItem"
-                      @ref="_tabelaVendas"
-                      ServerData="CarregarVendasAsync"
-                      Dense="true"
-                      Hover="true"
-                      Breakpoint="Breakpoint.Sm">
+    <MudPaper Class="pa-4 mb-4">
+        <MudText Typo="Typo.h6" Class="mb-2">Por funcionário</MudText>
+        @if (_resultado.PorFuncionario.Count == 0)
+        {
+            <MudText>Nenhuma venda neste período.</MudText>
+        }
+        else
+        {
+            <MudTable Items="_resultado.PorFuncionario" Dense="true" Hover="true">
                 <HeaderContent>
-                    <MudTh>Data/Hora</MudTh>
-                    <MudTh>Cliente</MudTh>
-                    <MudTh>Forma</MudTh>
-                    <MudTh>Status</MudTh>
-                    <MudTh Style="text-align:right">Itens</MudTh>
-                    <MudTh Style="text-align:right">Valor</MudTh>
-                    <MudTh>Vendedor</MudTh>
+                    <MudTh>Funcionário</MudTh>
+                    <MudTh Style="text-align:right">Vendas</MudTh>
+                    <MudTh Style="text-align:right">Faturamento</MudTh>
+                    <MudTh Style="text-align:right">Lucro</MudTh>
+                    <MudTh Style="text-align:right">Desconto</MudTh>
+                    <MudTh Style="text-align:right">Ticket médio</MudTh>
                 </HeaderContent>
                 <RowTemplate>
-                    <MudTd DataLabel="Data/Hora">@context.DataHora.ToString("dd/MM/yyyy HH:mm")</MudTd>
-                    <MudTd DataLabel="Cliente">
-                        <strong>@context.ClienteNome</strong>
-                        @if (!string.IsNullOrEmpty(context.ClienteTelefone))
-                        {
-                            <small class="d-block">@context.ClienteTelefone</small>
-                        }
-                    </MudTd>
-                    <MudTd DataLabel="Forma">
-                        <MudChip T="string" Size="Size.Small" Color="Color.Default">@context.FormaPagamento.Rotulo()</MudChip>
-                    </MudTd>
-                    <MudTd DataLabel="Status">
-                        <MudChip T="string" Size="Size.Small" Color="@(context.Status == VendaStatus.Pago ? Color.Success : Color.Warning)">
-                            @context.Status.Rotulo()
-                        </MudChip>
-                    </MudTd>
-                    <MudTd DataLabel="Itens" Style="text-align:right">@context.QuantidadeItens</MudTd>
-                    <MudTd DataLabel="Valor" Style="text-align:right">
-                        <strong>@context.ValorTotal.ToString("C")</strong>
-                    </MudTd>
-                    <MudTd DataLabel="Vendedor">@(context.VendedorNome ?? "—")</MudTd>
+                    <MudTd DataLabel="Funcionário">@context.Nome</MudTd>
+                    <MudTd DataLabel="Vendas" Style="text-align:right">@context.Quantidade</MudTd>
+                    <MudTd DataLabel="Faturamento" Style="text-align:right">@context.Faturamento.ToString("C")</MudTd>
+                    <MudTd DataLabel="Lucro" Style="text-align:right">@context.Lucro.ToString("C")</MudTd>
+                    <MudTd DataLabel="Desconto" Style="text-align:right">@context.Desconto.ToString("C")</MudTd>
+                    <MudTd DataLabel="Ticket médio" Style="text-align:right">@context.TicketMedio.ToString("C")</MudTd>
                 </RowTemplate>
-                <NoRecordsContent>
-                    <MudText>Nenhuma venda encontrada com os filtros aplicados.</MudText>
-                </NoRecordsContent>
-                <PagerContent>
-                    <MudTablePager RowsPerPageString="Linhas por página: " InfoFormat="{first_item}-{last_item} de {all_items}" />
-                </PagerContent>
+                <FooterContent>
+                    <MudTd><b>Total</b></MudTd>
+                    <MudTd Style="text-align:right"><b>@_resultado.QuantidadeVendas</b></MudTd>
+                    <MudTd Style="text-align:right"><b>@_resultado.FaturamentoTotal.ToString("C")</b></MudTd>
+                    <MudTd Style="text-align:right"><b>@_resultado.LucroTotal.ToString("C")</b></MudTd>
+                    <MudTd Style="text-align:right"><b>@_resultado.DescontoTotal.ToString("C")</b></MudTd>
+                    <MudTd />
+                </FooterContent>
             </MudTable>
-        </MudPaper>
-    }
-</RelatorioShell>
+        }
+    </MudPaper>
+
+    @* Mix de vendas: uma linha por produto vendido no mês, ordenada por quantidade. O
+       faturamento/lucro são dos itens (a entrega não é item), então os totais desta tabela
+       não incluem as entregas do período. *@
+    <MudPaper Class="pa-4 mb-4">
+        <MudText Typo="Typo.h6" Class="mb-2">Por produto</MudText>
+        @if (_resultado.PorProduto.Count == 0)
+        {
+            <MudText>Nenhum produto vendido neste período.</MudText>
+        }
+        else
+        {
+            <MudTable Items="_resultado.PorProduto" Dense="true" Hover="true" Breakpoint="Breakpoint.Sm">
+                <HeaderContent>
+                    <MudTh>Produto</MudTh>
+                    <MudTh Style="text-align:right">Qtd</MudTh>
+                    <MudTh Style="text-align:right">Faturamento</MudTh>
+                    <MudTh Style="text-align:right">Lucro</MudTh>
+                    <MudTh Style="text-align:right">Desconto</MudTh>
+                    <MudTh Style="text-align:right">Ticket médio</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Produto">@context.Nome</MudTd>
+                    <MudTd DataLabel="Qtd" Style="text-align:right">@context.Quantidade</MudTd>
+                    <MudTd DataLabel="Faturamento" Style="text-align:right">@context.Faturamento.ToString("C")</MudTd>
+                    <MudTd DataLabel="Lucro" Style="text-align:right">@context.Lucro.ToString("C")</MudTd>
+                    <MudTd DataLabel="Desconto" Style="text-align:right">@context.Desconto.ToString("C")</MudTd>
+                    <MudTd DataLabel="Ticket médio" Style="text-align:right">@context.TicketMedio.ToString("C")</MudTd>
+                </RowTemplate>
+                <FooterContent>
+                    <MudTd><b>Total de itens</b></MudTd>
+                    <MudTd Style="text-align:right"><b>@_resultado.PorProduto.Sum(p => p.Quantidade)</b></MudTd>
+                    <MudTd Style="text-align:right"><b>@_resultado.PorProduto.Sum(p => p.Faturamento).ToString("C")</b></MudTd>
+                    <MudTd Style="text-align:right"><b>@_resultado.PorProduto.Sum(p => p.Lucro).ToString("C")</b></MudTd>
+                    <MudTd Style="text-align:right"><b>@_resultado.PorProduto.Sum(p => p.Desconto).ToString("C")</b></MudTd>
+                    <MudTd />
+                </FooterContent>
+            </MudTable>
+        }
+    </MudPaper>
+
+    <MudPaper Class="pa-4 mb-4">
+        <MudText Typo="Typo.h6" Class="mb-2">Por forma de pagamento</MudText>
+        @if (_resultado.PorForma.Count == 0)
+        {
+            <MudText>Nenhuma venda neste período.</MudText>
+        }
+        else
+        {
+            <MudTable Items="_resultado.PorForma" Dense="true" Hover="true">
+                <HeaderContent>
+                    <MudTh>Forma</MudTh>
+                    <MudTh Style="text-align:right">Quantidade</MudTh>
+                    <MudTh Style="text-align:right">Valor</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Forma">@context.Forma.Rotulo()</MudTd>
+                    <MudTd DataLabel="Quantidade" Style="text-align:right">@context.Quantidade</MudTd>
+                    <MudTd DataLabel="Valor" Style="text-align:right">@context.Valor.ToString("C")</MudTd>
+                </RowTemplate>
+                <FooterContent>
+                    <MudTd><b>Total</b></MudTd>
+                    <MudTd Style="text-align:right"><b>@_resultado.QuantidadeVendas</b></MudTd>
+                    <MudTd Style="text-align:right"><b>@_resultado.FaturamentoTotal.ToString("C")</b></MudTd>
+                </FooterContent>
+            </MudTable>
+        }
+    </MudPaper>
+
+    @* Vendas individuais: paginadas no servidor (um mês pode ter milhares de vendas) e com os
+       mesmos filtros dos agregados, então o total da tabela fecha com os cards acima. *@
+    <MudPaper Class="pa-4">
+        <MudText Typo="Typo.h6" Class="mb-2">Vendas do período</MudText>
+        <MudTable T="VendaAdminListItem"
+                  @ref="_tabelaVendas"
+                  ServerData="CarregarVendasAsync"
+                  Dense="true"
+                  Hover="true"
+                  Breakpoint="Breakpoint.Sm">
+            <HeaderContent>
+                <MudTh>Data/Hora</MudTh>
+                <MudTh>Cliente</MudTh>
+                <MudTh>Forma</MudTh>
+                <MudTh>Status</MudTh>
+                <MudTh Style="text-align:right">Itens</MudTh>
+                <MudTh Style="text-align:right">Valor</MudTh>
+                <MudTh>Vendedor</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Data/Hora">@context.DataHora.ToString("dd/MM/yyyy HH:mm")</MudTd>
+                <MudTd DataLabel="Cliente">
+                    <strong>@context.ClienteNome</strong>
+                    @if (!string.IsNullOrEmpty(context.ClienteTelefone))
+                    {
+                        <small class="d-block">@context.ClienteTelefone</small>
+                    }
+                </MudTd>
+                <MudTd DataLabel="Forma">
+                    <MudChip T="string" Size="Size.Small" Color="Color.Default">@context.FormaPagamento.Rotulo()</MudChip>
+                </MudTd>
+                <MudTd DataLabel="Status">
+                    <MudChip T="string" Size="Size.Small" Color="@(context.Status == VendaStatus.Pago ? Color.Success : Color.Warning)">
+                        @context.Status.Rotulo()
+                    </MudChip>
+                </MudTd>
+                <MudTd DataLabel="Itens" Style="text-align:right">@context.QuantidadeItens</MudTd>
+                <MudTd DataLabel="Valor" Style="text-align:right">
+                    <strong>@context.ValorTotal.ToString("C")</strong>
+                </MudTd>
+                <MudTd DataLabel="Vendedor">@(context.VendedorNome ?? "—")</MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText>Nenhuma venda encontrada com os filtros aplicados.</MudText>
+            </NoRecordsContent>
+            <PagerContent>
+                <MudTablePager RowsPerPageString="Linhas por página: " InfoFormat="{first_item}-{last_item} de {all_items}" />
+            </PagerContent>
+        </MudTable>
+    </MudPaper>
+}
 
 @code {
-    private PeriodoMes _periodo = PeriodoMes.DoDia(DateTime.UtcNow);
+    /// <summary>Presets do seletor de período. "Personalizado" habilita os campos De/Até.</summary>
+    private enum PresetPeriodo { Hoje, SemanaAtual, Ultimos7Dias, EsteMes, Personalizado }
+
+    private PresetPeriodo _preset = PresetPeriodo.EsteMes;
+
+    // Abre no mês corrente de Brasília (não do UTC: na virada do mês o dia local já é outro).
+    private PeriodoRelatorio _periodo = PeriodoRelatorio.DoMes(HojeBrasilia().Year, HojeBrasilia().Month);
+    private DateTime? _de;
+    private DateTime? _ate;
+
     private RelatorioVendasResult? _resultado;
     private IReadOnlyList<FuncionarioListItem> _funcionarios = [];
     private Guid? _funcionarioFiltro;
     private ClienteSugestao? _clienteFiltro;
+    private FiltroCanalVenda _canal = FiltroCanalVenda.Todas;
+    private ClientePortariaDetalhe? _portaria;
+    private string? _erro;
     private MudTable<VendaAdminListItem> _tabelaVendas = default!;
 
     private List<ChartSeries<double>> _seriePorDia = [];
@@ -264,21 +323,97 @@
     {
         // Inclui inativos: o filtro do relatório também serve para o histórico de quem saiu.
         _funcionarios = await Sender.Send(new ListarFuncionariosQuery(IncluirInativos: true));
+        _portaria = await Sender.Send(new ObterClientePortariaQuery());
+        SincronizarCamposDeData();
         await CarregarAsync();
     }
 
-    private async Task TrocarPeriodoAsync(PeriodoMes periodo)
+    private void SincronizarCamposDeData()
     {
-        _periodo = periodo;
+        _de = _periodo.Inicio.ToDateTime(TimeOnly.MinValue);
+        _ate = _periodo.Fim.ToDateTime(TimeOnly.MinValue);
+    }
+
+    /// <summary>Hoje no calendário de Brasília — base dos presets e do "não deixe o Até antes do De".</summary>
+    private static DateOnly HojeBrasilia() =>
+        DateOnly.FromDateTime(BrasilTimeZone.ParaBrasilia(DateTime.UtcNow));
+
+    private async Task TrocarPresetAsync(PresetPeriodo preset)
+    {
+        _preset = preset;
+
+        if (preset != PresetPeriodo.Personalizado)
+        {
+            var hoje = HojeBrasilia();
+            _periodo = preset switch
+            {
+                PresetPeriodo.Hoje => PeriodoRelatorio.Hoje(hoje),
+                PresetPeriodo.SemanaAtual => PeriodoRelatorio.SemanaAtual(hoje),
+                PresetPeriodo.Ultimos7Dias => PeriodoRelatorio.UltimosDias(7, hoje),
+                _ => PeriodoRelatorio.DoMes(hoje.Year, hoje.Month),
+            };
+            SincronizarCamposDeData();
+        }
+
+        await CarregarAsync();
+    }
+
+    private async Task AoMudarDeAsync(DateTime? de)
+    {
+        _de = de;
+        await AtualizarPeriodoPersonalizadoAsync();
+    }
+
+    private async Task AoMudarAteAsync(DateTime? ate)
+    {
+        _ate = ate;
+        await AtualizarPeriodoPersonalizadoAsync();
+    }
+
+    /// <summary>
+    /// Monta o período a partir dos campos De/Até. Enquanto um dos dois estiver vazio, mantém o
+    /// período atual — o <see cref="PeriodoRelatorio"/> não aceita intervalo incompleto.
+    /// </summary>
+    private async Task AtualizarPeriodoPersonalizadoAsync()
+    {
+        if (_de is not { } de || _ate is not { } ate)
+        {
+            return;
+        }
+
+        var inicio = DateOnly.FromDateTime(de);
+        var fim = DateOnly.FromDateTime(ate);
+
+        // Datas invertidas são erro de digitação, não intenção: ordena em vez de estourar na tela.
+        if (fim < inicio)
+        {
+            (inicio, fim) = (fim, inicio);
+            _de = inicio.ToDateTime(TimeOnly.MinValue);
+            _ate = fim.ToDateTime(TimeOnly.MinValue);
+        }
+
+        _periodo = new PeriodoRelatorio(inicio, fim);
         await CarregarAsync();
     }
 
     private async Task CarregarAsync()
     {
-        _resultado = await Sender.Send(
-            new ObterRelatorioVendasQuery(_periodo, _funcionarioFiltro, _clienteFiltro?.Id));
+        try
+        {
+            _resultado = await Sender.Send(
+                new ObterRelatorioVendasQuery(_periodo, _funcionarioFiltro, _clienteFiltro?.Id, _canal));
+        }
+        catch (InvalidOperationException ex)
+        {
+            // O handler recusa Portaria/Tele-entrega sem cliente configurado. A opção já fica
+            // desabilitada na UI; isto cobre o caso de a configuração sumir entre o load e a troca.
+            _resultado = null;
+            _erro = ex.Message;
+            return;
+        }
 
-        _rotulosDias = _resultado.PorDia.Select(d => d.Dia.ToString()).ToArray();
+        _erro = null;
+        _rotulosDias = _resultado.PorDia.Select(d => d.Dia.ToString("dd/MM")).ToArray();
         _seriePorDia =
         [
             new ChartSeries<double> { Name = "Faturamento (R$)", Data = _resultado.PorDia.Select(d => (double)d.Faturamento).ToArray() },
@@ -307,11 +442,17 @@
     private async Task<TableData<VendaAdminListItem>> CarregarVendasAsync(
         TableState state, CancellationToken cancellationToken)
     {
-        // Mesmo mês civil de Brasília dos agregados: a listagem recebe datas de Brasília (inclusive).
+        // Mesmo intervalo de Brasília dos agregados (inclusive nas pontas), e o mesmo recorte de
+        // canal: sem isso a tabela mostraria linhas que não estão nos cards.
+        var clienteId = _clienteFiltro?.Id
+            ?? (_canal == FiltroCanalVenda.Portaria ? _portaria?.Id : null);
+        var clienteIdExcluido = _canal == FiltroCanalVenda.TeleEntrega ? _portaria?.Id : null;
+
         var resultado = await Sender.Send(new ListarVendasPaginadoQuery(
-            PeriodoDe: new DateTime(_periodo.Ano, _periodo.Mes, 1),
-            PeriodoAte: new DateTime(_periodo.Ano, _periodo.Mes, _periodo.DiasNoMes),
-            ClienteId: _clienteFiltro?.Id,
+            PeriodoDe: _periodo.Inicio.ToDateTime(TimeOnly.MinValue),
+            PeriodoAte: _periodo.Fim.ToDateTime(TimeOnly.MinValue),
+            ClienteId: clienteId,
+            ClienteIdExcluido: clienteIdExcluido,
             FuncionarioId: _funcionarioFiltro,
             Pagina: state.Page + 1,
             TamanhoPagina: state.PageSize), cancellationToken);

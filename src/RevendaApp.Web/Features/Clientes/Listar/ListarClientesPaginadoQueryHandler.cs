@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 using RevendaApp.Infrastructure;
 using RevendaApp.Infrastructure.Tenancy;
+using RevendaApp.Web.Common.Empresas;
 
 namespace RevendaApp.Web.Features.Clientes.Listar;
 
@@ -13,7 +14,11 @@ public sealed class ListarClientesPaginadoQueryHandler(AppDbContext db, ITenantC
     public async ValueTask<ClienteListaPaginada> Handle(ListarClientesPaginadoQuery query, CancellationToken cancellationToken)
     {
         // Exige empresa selecionada (central não lista clientes de todas as empresas).
-        _ = tenant.EmpresaIdRequerida("listar clientes");
+        var empresaId = tenant.EmpresaIdRequerida("listar clientes");
+
+        // O cliente de portaria abre a lista: é o que o operador procura primeiro. Sem portaria
+        // configurada o id é nulo e a ordenação degenera para "por nome" (comportamento antigo).
+        var portariaId = await ClientePortaria.ObterIdAsync(db, empresaId, cancellationToken);
 
         // Filtros condicionais: cada um só entra no WHERE se foi informado, mantendo a query
         // executável também no provider InMemory dos testes unitários (que não traduz ILike).
@@ -55,7 +60,8 @@ public sealed class ListarClientesPaginadoQueryHandler(AppDbContext db, ITenantC
         var totalPaginas = total == 0 ? 0 : (int)Math.Ceiling(total / (double)tamanho);
 
         var itens = await baseQuery
-            .OrderBy(c => c.Nome)
+            .OrderByDescending(c => c.Id == portariaId)
+            .ThenBy(c => c.Nome)
             .Skip((pagina - 1) * tamanho)
             .Take(tamanho)
             .Select(c => new ClienteListItem(
