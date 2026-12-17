@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+
 using RevendaApp.Domain.Entities;
 using RevendaApp.Domain.Enums;
 using RevendaApp.IntegrationTests.TestHelpers;
@@ -118,5 +120,75 @@ public class BuscarClientePorTermoIntegrationTests(DatabaseFixture fixture) : IC
         var result = await handler.Handle(new BuscarClientePorTermoQuery("alpha"), CancellationToken.None);
 
         Assert.Equal(10, result.Count);
+    }
+
+    /// <summary>
+    /// Portaria primeiro no autocomplete da Nova Venda, mesmo com nome depois dos demais na ordem
+    /// alfabética. Contra o Postgres real: é ele que traduz o <c>OrderByDescending(bool)</c>.
+    /// </summary>
+    [Fact]
+    public async Task Buscar_DeveTrazer_o_cliente_de_portaria_primeiro()
+    {
+        var portariaId = await CriarClienteAsync("Portaria", "11999990000", "Rua da Portaria, 0");
+        await CriarClienteAsync("Ana Paula", "11922222222", "Rua A, 2");
+        await CriarClienteAsync("Bruno Lima", "11933333333", "Rua B, 3");
+
+        using (var db = fixture.CreateDbContext())
+        {
+            var empresa = await db.Set<Empresa>().SingleAsync(e => e.Id == TenantIntegracao.EmpresaId);
+            empresa.DefinirClientePortaria(portariaId);
+            await db.SaveChangesAsync();
+        }
+
+        using var db2 = fixture.CreateDbContext();
+        var handler = new BuscarClientePorTermoQueryHandler(db2, TenantIntegracao.Contexto());
+
+        // Termo "a" casa com os três nomes: a ordem não pode ser só alfabética.
+        var result = await handler.Handle(new BuscarClientePorTermoQuery("a"), CancellationToken.None);
+
+        Assert.Equal(portariaId, result[0].Id);
+        Assert.Equal("Portaria", result[0].Nome);
+        // Controle positivo: os outros dois continuam na ordem alfabética.
+        Assert.Equal("Ana Paula", result[1].Nome);
+    }
+
+    /// <summary>
+    /// Termo vazio devolve só o cliente de portaria — é o que aparece na abertura do autocomplete
+    /// da Nova Venda, sem exigir que o operador digite.
+    /// </summary>
+    [Fact]
+    public async Task Buscar_com_termo_vazio_devolve_o_cliente_de_portaria()
+    {
+        var portariaId = await CriarClienteAsync("Portaria", "11999990000", "Rua da Portaria, 0");
+        await CriarClienteAsync("Ana Paula", "11922222222", "Rua A, 2");
+
+        using (var db = fixture.CreateDbContext())
+        {
+            var empresa = await db.Set<Empresa>().SingleAsync(e => e.Id == TenantIntegracao.EmpresaId);
+            empresa.DefinirClientePortaria(portariaId);
+            await db.SaveChangesAsync();
+        }
+
+        using var db2 = fixture.CreateDbContext();
+        var handler = new BuscarClientePorTermoQueryHandler(db2, TenantIntegracao.Contexto());
+
+        var result = await handler.Handle(new BuscarClientePorTermoQuery(""), CancellationToken.None);
+
+        var unico = Assert.Single(result);
+        Assert.Equal(portariaId, unico.Id);
+    }
+
+    /// <summary>Sem portaria configurada, termo vazio continua devolvendo nada (comportamento antigo).</summary>
+    [Fact]
+    public async Task Buscar_com_termo_vazio_sem_portaria_devolve_vazio()
+    {
+        await CriarClienteAsync("Ana Paula", "11922222222", "Rua A, 2");
+
+        using var db = fixture.CreateDbContext();
+        var handler = new BuscarClientePorTermoQueryHandler(db, TenantIntegracao.Contexto());
+
+        var result = await handler.Handle(new BuscarClientePorTermoQuery(""), CancellationToken.None);
+
+        Assert.Empty(result);
     }
 }

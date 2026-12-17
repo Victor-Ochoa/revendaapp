@@ -6,11 +6,12 @@ using RevendaApp.Domain.Entities;
 using RevendaApp.Infrastructure;
 using RevendaApp.Infrastructure.Tenancy;
 using RevendaApp.Web.Common;
+using RevendaApp.Web.Common.Empresas;
 
 namespace RevendaApp.Web.Features.Relatorios.Vendas;
 
 /// <summary>
-/// Agrega as vendas do mês por dia (faturamento, lucro, desconto) e por forma de pagamento.
+/// Agrega as vendas do período por dia (faturamento, lucro, desconto) e por forma de pagamento.
 /// O lucro usa <see cref="VendaLucro"/> — a mesma regra do dashboard, para não haver duas verdades.
 /// </summary>
 public sealed class ObterRelatorioVendasQueryHandler(AppDbContext db, ITenantContext tenant)
@@ -20,9 +21,22 @@ public sealed class ObterRelatorioVendasQueryHandler(AppDbContext db, ITenantCon
         ObterRelatorioVendasQuery query, CancellationToken cancellationToken)
     {
         // Exige empresa selecionada (vendas vêm pelo filtro global do tenant).
-        _ = tenant.EmpresaIdRequerida("obter relatório de vendas");
+        var empresaId = tenant.EmpresaIdRequerida("obter relatório de vendas");
 
         var periodo = query.Periodo;
+
+        // O canal de portaria só tem significado com o cliente configurado. Sem ele, filtrar por
+        // "Portaria" devolveria zero e "Tele-entrega" devolveria tudo — números plausíveis e
+        // errados. Falhar aqui aponta a configuração que falta.
+        var portariaId = query.Canal == FiltroCanalVenda.Todas
+            ? null
+            : await ClientePortaria.ObterIdAsync(db, empresaId, cancellationToken);
+
+        if (query.Canal != FiltroCanalVenda.Todas && portariaId is null)
+        {
+            throw new InvalidOperationException(
+                "Configure o cliente de portaria em Configurações → Minha Empresa para usar o filtro Portaria/Tele-entrega.");
+        }
 
         // ValorTotal/LucroTotal não são colunas: os itens precisam vir carregados.
         var vendas = await db.Vendas
@@ -32,12 +46,16 @@ public sealed class ObterRelatorioVendasQueryHandler(AppDbContext db, ITenantCon
                         && v.DataHora >= periodo.InicioUtc
                         && v.DataHora < periodo.FimUtc
                         && (query.FuncionarioId == null || v.FuncionarioId == query.FuncionarioId)
-                        && (query.ClienteId == null || v.ClienteId == query.ClienteId))
+                        && (query.ClienteId == null || v.ClienteId == query.ClienteId)
+                        && (query.Canal == FiltroCanalVenda.Todas
+                            || (query.Canal == FiltroCanalVenda.Portaria && v.ClienteId == portariaId)
+                            || (query.Canal == FiltroCanalVenda.TeleEntrega && v.ClienteId != portariaId)))
             .ToListAsync(cancellationToken);
 
-        // Agrupar em memória: o EF não traduz TimeZoneInfo.
+        // Agrupar em memória: o EF não traduz TimeZoneInfo. A chave é a data de Brasília, não o
+        // número do dia: o período pode cruzar meses.
         var porDia = vendas
-            .GroupBy(v => BrasilTimeZone.ParaBrasilia(v.DataHora).Day)
+            .GroupBy(v => DateOnly.FromDateTime(BrasilTimeZone.ParaBrasilia(v.DataHora)))
             .OrderBy(g => g.Key)
             .Select(g => new VendaDoDia(
                 g.Key,

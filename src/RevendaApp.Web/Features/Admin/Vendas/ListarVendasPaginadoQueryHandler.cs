@@ -65,6 +65,11 @@ public sealed class ListarVendasPaginadoQueryHandler(AppDbContext db, ITenantCon
         {
             vendas = vendas.Where(v => v.ClienteId == clienteId);
         }
+        else if (query.ClienteIdExcluido is { } clienteIdExcluido)
+        {
+            // "Todos menos este" (canal Tele-entrega do relatório de vendas).
+            vendas = vendas.Where(v => v.ClienteId != clienteIdExcluido);
+        }
 
         if (query.FuncionarioId is { } funcionarioId)
         {

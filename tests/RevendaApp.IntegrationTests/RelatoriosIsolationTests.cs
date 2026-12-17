@@ -32,6 +32,10 @@ public class RelatoriosIsolationTests(DatabaseFixture fixture) : IClassFixture<D
 {
     private static readonly PeriodoMes Novembro2026 = new(2026, 11);
 
+    /// <summary>Mesmo mês, no formato do relatório de vendas (intervalo de datas).</summary>
+    private static readonly PeriodoRelatorio Novembro2026Vendas =
+        new(new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30));
+
     private Guid _empresaA;
     private Guid _empresaB;
 
@@ -138,7 +142,7 @@ public class RelatoriosIsolationTests(DatabaseFixture fixture) : IClassFixture<D
 
         await using var dbConsulta = fixture.CreateDbContext(_empresaA);
         var resultado = await new ObterRelatorioVendasQueryHandler(dbConsulta, new FakeTenantContext(_empresaA))
-            .Handle(new ObterRelatorioVendasQuery(Novembro2026), CancellationToken.None);
+            .Handle(new ObterRelatorioVendasQuery(Novembro2026Vendas), CancellationToken.None);
 
         // Controle positivo (100) + isolamento (não soma os 50 de B).
         Assert.Equal(1, resultado.QuantidadeVendas);
@@ -177,7 +181,7 @@ public class RelatoriosIsolationTests(DatabaseFixture fixture) : IClassFixture<D
 
         await using var dbConsulta = fixture.CreateDbContext(_empresaA);
         var resultado = await new ObterRelatorioVendasQueryHandler(dbConsulta, new FakeTenantContext(_empresaA))
-            .Handle(new ObterRelatorioVendasQuery(Novembro2026), CancellationToken.None);
+            .Handle(new ObterRelatorioVendasQuery(Novembro2026Vendas), CancellationToken.None);
 
         // Controle positivo (a funcionária da A, 100) + isolamento (a venda de B não aparece).
         var linha = Assert.Single(resultado.PorFuncionario);
@@ -212,7 +216,7 @@ public class RelatoriosIsolationTests(DatabaseFixture fixture) : IClassFixture<D
         await using (var dbConsulta = fixture.CreateDbContext(_empresaA))
         {
             var resultado = await new ObterRelatorioVendasQueryHandler(dbConsulta, new FakeTenantContext(_empresaA))
-                .Handle(new ObterRelatorioVendasQuery(Novembro2026, ClienteId: clienteB), CancellationToken.None);
+                .Handle(new ObterRelatorioVendasQuery(Novembro2026Vendas, ClienteId: clienteB), CancellationToken.None);
 
             Assert.Equal(0, resultado.QuantidadeVendas);
             Assert.Equal(0m, resultado.FaturamentoTotal);
@@ -222,7 +226,7 @@ public class RelatoriosIsolationTests(DatabaseFixture fixture) : IClassFixture<D
         await using (var dbConsulta = fixture.CreateDbContext(_empresaA))
         {
             var resultado = await new ObterRelatorioVendasQueryHandler(dbConsulta, new FakeTenantContext(_empresaA))
-                .Handle(new ObterRelatorioVendasQuery(Novembro2026, ClienteId: clienteA), CancellationToken.None);
+                .Handle(new ObterRelatorioVendasQuery(Novembro2026Vendas, ClienteId: clienteA), CancellationToken.None);
 
             Assert.Equal(1, resultado.QuantidadeVendas);
             Assert.Equal(100m, resultado.FaturamentoTotal);

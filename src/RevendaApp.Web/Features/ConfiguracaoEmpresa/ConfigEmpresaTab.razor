@@ -1,4 +1,5 @@
 @using RevendaApp.Web.Features.ConfiguracaoEmpresa
+@using RevendaApp.Web.Features.Vendas.NovaVenda
 @using FluentValidation
 @using Mediator
 @using MudBlazor.Utilities
@@ -69,6 +70,23 @@ else
         }
     </MudChipSet>
 
+    <MudText Typo="Typo.subtitle2" Class="mt-2 mb-2">Vendas e relatórios</MudText>
+    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-2">
+        O cliente de portaria representa as vendas de balcão. Ele aparece primeiro na busca de
+        clientes e, no relatório de vendas, separa "Portaria" de "Tele-entrega".
+    </MudText>
+    <MudAutocomplete T="ClienteSugestao" @bind-Value="_clientePortaria"
+                     SearchFunc="BuscarClientesAsync"
+                     ToStringFunc="@(cliente => cliente is null ? "" : $"{cliente.Nome} - {cliente.Telefone}")"
+                     Label="Cliente de portaria" Variant="Variant.Outlined" Class="mb-4"
+                     Immediate="true" Clearable="true" CoerceValue="false"
+                     ResetValueOnEmptyText="false" MinCharacters="1" DebounceInterval="300"
+                     HelperText="Deixe vazio se a empresa não separa vendas de portaria.">
+        <ItemTemplate>
+            <span>@context.Nome - @context.Telefone - @context.Endereco</span>
+        </ItemTemplate>
+    </MudAutocomplete>
+
     <MudText Typo="Typo.subtitle2" Class="mt-2 mb-2">Aparência</MudText>
     <div class="mb-4">
         @* `Value`/`ValueChanged` em vez de `@bind-Value`: o picker trabalha com `MudColor` e o
@@ -122,6 +140,7 @@ else
     private string? _logo;
     private string? _novoTelefone;
     private List<string> _telefones = [];
+    private ClienteSugestao? _clientePortaria;
 
     protected override async Task OnInitializedAsync() => await CarregarAsync();
 
@@ -155,6 +174,12 @@ else
                 : CorPrimaria.ParaHex(corCarregada);
             _logo = _detalhe.Logo;
             _telefones = _detalhe.Telefones.ToList();
+
+            // O detalhe traz o id; o autocomplete trabalha com a sugestão completa. Carregar a
+            // sugestão pelo id evita mostrar "vazio" quando a portaria já está configurada.
+            _clientePortaria = _detalhe.ClientePortariaId is { } portariaId
+                ? await Sender.Send(new ObterClienteParaVendaQuery(portariaId))
+                : null;
         }
         catch (InvalidOperationException ex)
         {
@@ -227,6 +252,10 @@ else
 
     private void RemoverLogo() => _logo = null;
 
+    /// <summary>Autocomplete do cliente de portaria — mesma busca da Nova Venda.</summary>
+    private async Task<IEnumerable<ClienteSugestao>> BuscarClientesAsync(string termo, CancellationToken cancellationToken) =>
+        await Sender.Send(new BuscarClientePorTermoQuery(termo), cancellationToken);
+
     private async Task SalvarAsync()
     {
         _salvando = true;
@@ -234,7 +263,7 @@ else
         {
             var editado = await Sender.Send(new EditarConfigEmpresaCommand(
                 _nome, _cnpj, _endereco, _numero, _cep, _bairro, _cidade, _estado,
-                _telefones, _corPrimaria, _logo));
+                _telefones, _corPrimaria, _logo, _clientePortaria?.Id));
 
             // `false` = a linha da empresa não existe mais (removida entre o load e o save). Sem este
             // ramo a tela diria "atualizados" para uma edição que não aconteceu.

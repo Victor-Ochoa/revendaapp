@@ -196,4 +196,55 @@ public class ListarClientesPaginadoQueryHandlerTests
 
         Assert.Equal(2, result.Total);
     }
+
+    /// <summary>
+    /// O cliente de portaria abre a lista mesmo com nome alfabeticamente posterior: é ele que o
+    /// operador procura primeiro ao vender.
+    /// </summary>
+    [Fact]
+    public async Task Handle_coloca_o_cliente_de_portaria_primeiro()
+    {
+        var empresa = new Empresa("empresa-portaria", "Empresa Portaria");
+        var portaria = new Cliente("Portaria", "11999990000", "Rua da Portaria, 0");
+        empresa.DefinirClientePortaria(portaria.Id);
+
+        using var db = InMemoryDbContextFactory.Create(empresa.Id);
+        db.Set<Empresa>().Add(empresa);
+        db.Clientes.AddRange(
+            portaria,
+            new Cliente("Ana Paula", "11922222222", "Rua A, 2"),
+            new Cliente("Bruno Lima", "11933333333", "Rua B, 3"));
+        await db.SaveChangesAsync();
+
+        var handler = new ListarClientesPaginadoQueryHandler(db, new FakeTenantContext(empresa.Id));
+
+        var result = await handler.Handle(
+            new ListarClientesPaginadoQuery(Termo: null, Ativo: null, ComSaldoDevedor: null, ComEmprestimo: null, Pagina: 1, TamanhoPagina: 20),
+            CancellationToken.None);
+
+        Assert.Equal("Portaria", result.Itens[0].Nome);
+        // Controle positivo: os demais continuam em ordem alfabética.
+        Assert.Equal("Ana Paula", result.Itens[1].Nome);
+        Assert.Equal("Bruno Lima", result.Itens[2].Nome);
+    }
+
+    /// <summary>Sem portaria configurada a ordem é exatamente a de antes (nome).</summary>
+    [Fact]
+    public async Task Handle_sem_portaria_mantem_ordem_por_nome()
+    {
+        using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
+        db.Clientes.AddRange(
+            new Cliente("Zeca Alves", "11911111111", "Rua Z, 1"),
+            new Cliente("Ana Paula", "11922222222", "Rua A, 2"));
+        await db.SaveChangesAsync();
+
+        var handler = new ListarClientesPaginadoQueryHandler(db, TenantTeste.Contexto());
+
+        var result = await handler.Handle(
+            new ListarClientesPaginadoQuery(Termo: null, Ativo: null, ComSaldoDevedor: null, ComEmprestimo: null, Pagina: 1, TamanhoPagina: 20),
+            CancellationToken.None);
+
+        Assert.Equal("Ana Paula", result.Itens[0].Nome);
+        Assert.Equal("Zeca Alves", result.Itens[1].Nome);
+    }
 }

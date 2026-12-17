@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 using RevendaApp.Infrastructure;
 using RevendaApp.Infrastructure.Tenancy;
+using RevendaApp.Web.Common.Empresas;
 
 namespace RevendaApp.Web.Features.Clientes.Listar;
 
@@ -12,11 +13,15 @@ public sealed class ListarClientesQueryHandler(AppDbContext db, ITenantContext t
     public async ValueTask<IReadOnlyList<ClienteListItem>> Handle(ListarClientesQuery query, CancellationToken cancellationToken)
     {
         // Exige empresa selecionada (central não lista clientes de todas as empresas).
-        _ = tenant.EmpresaIdRequerida("listar clientes");
+        var empresaId = tenant.EmpresaIdRequerida("listar clientes");
+
+        // Portaria primeiro, como nas demais listas de cliente.
+        var portariaId = await ClientePortaria.ObterIdAsync(db, empresaId, cancellationToken);
 
         return await db.Clientes
             .AsNoTracking()
-            .OrderBy(c => c.Nome)
+            .OrderByDescending(c => c.Id == portariaId)
+            .ThenBy(c => c.Nome)
             .Select(c => new ClienteListItem(
                 c.Id,
                 c.Nome,

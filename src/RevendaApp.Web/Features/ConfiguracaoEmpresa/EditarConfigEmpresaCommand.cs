@@ -27,6 +27,10 @@ namespace RevendaApp.Web.Features.ConfiguracaoEmpresa;
 /// <param name="Telefones">Telefones de contato (opcional; o domínio normaliza para dígitos).</param>
 /// <param name="CorPrimaria">Cor primária em hex (opcional; <c>#RGB</c> ou <c>#RRGGBB</c>).</param>
 /// <param name="Logo">Logo como data-uri base64 (opcional; ~500KB).</param>
+/// <param name="ClientePortariaId">
+/// Cliente que representa as vendas de portaria (opcional; <c>null</c> = limpar). Precisa ser um
+/// cliente <b>desta</b> empresa — validado contra o <c>db.Clientes</c> filtrado pelo tenant.
+/// </param>
 public sealed record EditarConfigEmpresaCommand(
     string Nome,
     string? Cnpj = null,
@@ -38,4 +42,5 @@ public sealed record EditarConfigEmpresaCommand(
     string? Estado = null,
     IReadOnlyList<string>? Telefones = null,
     string? CorPrimaria = null,
-    string? Logo = null) : ICommand<bool>;
+    string? Logo = null,
+    Guid? ClientePortariaId = null) : ICommand<bool>;
