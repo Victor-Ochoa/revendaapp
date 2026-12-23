@@ -15,7 +15,14 @@
         {
             <img src="@Identidade.Logo" alt="@Identidade.NomeEmpresa" class="brand-logo mr-3" />
         }
-        <MudText Typo="Typo.h6" Class="mr-6">@Identidade.NomeEmpresa</MudText>
+        <MudText Typo="Typo.h6" Class="mr-3">@Identidade.NomeEmpresa</MudText>
+
+        @* Selo do plano (Grátis/Prata/Ouro) — a revenda sabe em que tier está sem abrir
+           Configurações. Componente interativo próprio, pelo mesmo motivo do BannerAssinatura. *@
+        @if (Identidade.TemEmpresa)
+        {
+            <SeloPlano />
+        }
 
         @* Badge de impersonation: estático (lê a claim Impersonando via ITenantContext), sem
            rendermode — o layout não pode ser interativo. O botão "Voltar à central" fica no
@@ -49,6 +56,9 @@
 
     <MudMainContent>
         <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="app-content-shell">
+            @* Aviso de assinatura vencida/em carência — componente interativo próprio (o layout não
+               pode declarar rendermode). *@
+            <BannerAssinatura />
             @Body
         </MudContainer>
     </MudMainContent>

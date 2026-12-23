@@ -8,10 +8,12 @@ using RevendaApp.Domain.Enums;
 using RevendaApp.Infrastructure;
 using RevendaApp.Infrastructure.Tenancy;
 using RevendaApp.Web.Common;
+using RevendaApp.Web.Common.Planos;
 
 namespace RevendaApp.Web.Features.Vendas.NovaVenda;
 
 public sealed class RegistrarVendaCommandHandler(AppDbContext db, ITenantContext tenant,
+    IAssinaturaContext assinatura,
     AuthenticationStateProvider? authStateProvider = null)
     : ICommandHandler<RegistrarVendaCommand, RegistrarVendaResult>
 {
@@ -27,6 +29,13 @@ public sealed class RegistrarVendaCommandHandler(AppDbContext db, ITenantContext
         // Exige empresa selecionada. A guarda fica só aqui (entrada): o helper RegistrarAsync é
         // chamado também pela edição de venda, que já guarda no próprio entry handler.
         _ = tenant.EmpresaIdRequerida("registrar venda");
+
+        // A venda pertence ao núcleo (liberada em todo plano), mas DOIS de seus efeitos dependem do
+        // plano e são condicionais ao conteúdo do comando — por isso a checagem vive aqui e não na
+        // interface estática IExigeModuloPlano:
+        //   - Fiado cria saldo devedor → módulo Fiado (Prata+);
+        //   - item com EhEmprestimo movimenta vasilhame → módulo Vasilhames (Prata+).
+        await ExigirModulosDosEfeitosDaVendaAsync(command, cancellationToken);
 
         var (usuario, vendedorId) = await UsuarioAtual.ObterAsync(authStateProvider, db, cancellationToken);
         var resultado = await RegistrarAsync(db, command, vendedorId, usuario, cancellationToken);
@@ -51,6 +60,30 @@ public sealed class RegistrarVendaCommandHandler(AppDbContext db, ITenantContext
         await db.SaveChangesAsync(cancellationToken);
 
         return resultado;
+    }
+
+    /// <summary>
+    /// Recusa a venda quando o plano não libera um módulo que a venda vai usar. Chamada no entry
+    /// handler (não em <c>RegistrarAsync</c>) para cobrir tanto a Nova Venda quanto a edição de
+    /// venda, que re-cria a venda por <c>RegistrarAsync</c>.
+    /// </summary>
+    public async Task ExigirModulosDosEfeitosDaVendaAsync(
+        RegistrarVendaCommand command, CancellationToken cancellationToken)
+    {
+        await assinatura.ObterAsync(cancellationToken);
+
+        if (command.FormaPagamento == FormaPagamento.Fiado && !assinatura.PermiteModulo(ModuloPlano.Fiado))
+        {
+            throw new InvalidOperationException(
+                "Venda fiado está disponível a partir do plano Prata. Fale com o suporte para fazer o upgrade.");
+        }
+
+        if (command.Itens.Any(i => i.EhEmprestimo) && !assinatura.PermiteModulo(ModuloPlano.Vasilhames))
+        {
+            throw new InvalidOperationException(
+                "Venda com vasilhame emprestado está disponível a partir do plano Prata. "
+                + "Fale com o suporte para fazer o upgrade.");
+        }
     }
 
     /// <summary>

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 using RevendaApp.Domain.Entities;
+using RevendaApp.Domain.Enums;
 
 namespace RevendaApp.Infrastructure.Configurations;
 
@@ -41,6 +42,13 @@ public class EmpresaConfiguration : IEntityTypeConfiguration<Empresa>
         // uma FK não impediria apontar para o cliente de outra empresa. A validação é no handler,
         // contra o DbSet filtrado (mesmo padrão de Funcionario.UsuarioId).
         builder.Property(e => e.ClientePortariaId);
+
+        // Assinatura. O plano é gravado como int (enum); o gratuito é o default da coluna para que
+        // empresas criadas antes deste recurso já nasçam num plano válido (ver a migração).
+        builder.Property(e => e.Plano).IsRequired().HasDefaultValue(PlanoAssinatura.Gratis);
+        builder.Property(e => e.VencimentoEm);
+        builder.Property(e => e.Isento).IsRequired().HasDefaultValue(false);
+        builder.Property(e => e.ValorMensal).HasPrecision(18, 2).HasDefaultValue(0m);
 
         // Telefones é uma coleção de leitura sem setter; o EF Core persiste via campo de apoio
         // (_telefones) como string única com os telefones separados por ";".

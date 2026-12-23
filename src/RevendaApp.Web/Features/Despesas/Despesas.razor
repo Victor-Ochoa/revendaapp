@@ -5,10 +5,12 @@
 @using RevendaApp.Domain.Enums
 @using RevendaApp.Web.Common
 @using RevendaApp.Web.Common.Authorization
+@using RevendaApp.Web.Components
 @using RevendaApp.Web.Features.Despesas.Excluir
 @using RevendaApp.Web.Features.Despesas.Lancar
 @using RevendaApp.Web.Features.Despesas.Listar
 @using RevendaApp.Web.Features.Despesas.Pagar
+@using RevendaApp.Web.Features.Assinatura
 @using RevendaApp.Web.Features.Despesas.TiposDespesa
 @using Mediator
 
@@ -19,6 +21,17 @@
 @inject IdentidadeEmpresaService Identidade
 
 <PageTitle>@Identidade.Titulo("Despesas")</PageTitle>
+
+@if (_moduloLiberado == false)
+{
+    <AvisoPlano Modulo="ModuloPlano.Despesas" />
+}
+else if (_moduloLiberado is null)
+{
+    <MudProgressCircular Indeterminate="true" />
+}
+else
+{
 
 <div class="d-flex align-center mb-4">
     <MudText Typo="Typo.h4">Despesas</MudText>
@@ -135,12 +148,16 @@ else
         </RowTemplate>
     </MudTable>
 }
+}
 
 @code {
     private IReadOnlyList<DespesaListItem>? _despesas;
     private ResumoDespesas? _resumo;
     private IReadOnlyList<TipoDespesaListItem> _tipos = [];
     private bool _ehAdministrador;
+
+    /// <summary>null = ainda não sabemos; false = plano não libera Despesas (não envia as queries).</summary>
+    private bool? _moduloLiberado;
 
     private StatusDespesa? _status;
     private Guid? _tipoId;
@@ -151,6 +168,16 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        // Despesas é módulo do plano Ouro. A página inteira depende dele, então a checagem vem
+        // ANTES das queries: enviar ListarDespesasQuery/ObterResumoDespesasQuery sem o módulo faria
+        // o AssinaturaBehavior lançar e derrubar a página com erro 500.
+        var assinatura = await Sender.Send(new ObterMinhaAssinaturaQuery());
+        _moduloLiberado = assinatura.PermiteModulo(ModuloPlano.Despesas);
+        if (!_moduloLiberado.Value)
+        {
+            return;
+        }
+
         DefinirMesAtual();
         _ehAdministrador = await UsuarioAutenticado.EhAdministradorAsync();
         _tipos = await Sender.Send(new ListarTiposDespesaQuery());

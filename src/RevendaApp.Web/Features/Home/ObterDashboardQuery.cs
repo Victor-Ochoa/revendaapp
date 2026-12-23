@@ -32,7 +32,20 @@ public sealed record DashboardResult(
     decimal DespesasAtrasadasTotal,
     int DespesasAVencerQuantidade,
     decimal DespesasAVencerTotal,
-    decimal LucroLiquido);
+    decimal LucroLiquido)
+{
+    /// <summary>O plano libera o módulo Despesas (Ouro) — sem ele os blocos vêm zerados.</summary>
+    public bool PermiteDespesas { get; init; }
+
+    /// <summary>O plano libera o módulo Recorrência (Prata) — sem ele a lista de recompra vem vazia.</summary>
+    public bool PermiteRecorrencia { get; init; }
+
+    /// <summary>O plano libera o módulo Vasilhames (Prata) — sem ele os contadores vêm zerados.</summary>
+    public bool PermiteVasilhames { get; init; }
+
+    /// <summary>O plano libera o módulo Fiado (Prata) — sem ele o saldo devedor vem zerado.</summary>
+    public bool PermiteFiado { get; init; }
+}
 
 /// <summary>
 /// Estado físico de um produto para o gráfico da Home: cheios em estoque (<see cref="Estoque"/>),

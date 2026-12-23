@@ -36,6 +36,7 @@ public static class PipelineDeMediatorExtensions
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(SerializacaoDbContextBehavior<,>));
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(ConcorrenciaBehavior<,>));
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
+        services.AddScoped(typeof(IPipelineBehavior<,>), typeof(AssinaturaBehavior<,>));
         return services;
     }
 }

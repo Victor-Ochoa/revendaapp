@@ -10,10 +10,12 @@ using RevendaApp.Infrastructure.Tenancy;
 using RevendaApp.Web.Common;
 using RevendaApp.Web.Common.Authorization;
 using RevendaApp.Web.Common.Despesas;
+using RevendaApp.Web.Common.Planos;
 
 namespace RevendaApp.Web.Features.Estoque.Movimentar;
 
 public sealed class RegistrarMovimentacaoEstoqueCommandHandler(AppDbContext db, ITenantContext tenant,
+    IAssinaturaContext? assinatura = null,
     AuthenticationStateProvider? authStateProvider = null, IUsuarioAutenticado? usuarioAutenticado = null)
     : ICommandHandler<RegistrarMovimentacaoEstoqueCommand, bool>
 {
@@ -41,6 +43,21 @@ public sealed class RegistrarMovimentacaoEstoqueCommandHandler(AppDbContext db, 
         (Despesa Despesa, TipoDespesa Tipo)? despesaDaCompra = null;
         if (command.ValorDespesa is { } valorDespesa)
         {
+            // O atalho da compra cria uma Despesa — módulo do plano Ouro. É uma condição sobre o
+            // CONTEÚDO do comando (uma movimentação sem valor não cria despesa nenhuma), então a
+            // checagem vive aqui e não no marcador estático IExigeModuloPlano: marcá-lo bloquearia
+            // também a entrada comum de estoque, que é do plano Grátis.
+            if (assinatura is not null)
+            {
+                await assinatura.ObterAsync(cancellationToken);
+                if (!assinatura.PermiteModulo(ModuloPlano.Despesas))
+                {
+                    throw new InvalidOperationException(
+                        "Lançar a despesa da compra está disponível a partir do plano Ouro. "
+                        + "Registre a movimentação sem valor de despesa ou fale com o suporte para fazer o upgrade.");
+                }
+            }
+
             despesaDaCompra = await CriarDespesaDaCompraAsync(command, produto, valorDespesa, cancellationToken);
         }
 

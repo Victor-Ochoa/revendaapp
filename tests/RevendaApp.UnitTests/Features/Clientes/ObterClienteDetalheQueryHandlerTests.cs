@@ -13,7 +13,7 @@ public class ObterClienteDetalheQueryHandlerTests
     public async Task Handle_DeveRetornarNull_QuandoClienteNaoExiste()
     {
         using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
-        var handler = new ObterClienteDetalheQueryHandler(db, TenantTeste.Contexto());
+        var handler = new ObterClienteDetalheQueryHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
 
         var result = await handler.Handle(new ObterClienteDetalheQuery(Guid.NewGuid()), CancellationToken.None);
 
@@ -29,7 +29,7 @@ public class ObterClienteDetalheQueryHandlerTests
         db.Clientes.Add(cliente);
         await db.SaveChangesAsync();
 
-        var handler = new ObterClienteDetalheQueryHandler(db, TenantTeste.Contexto());
+        var handler = new ObterClienteDetalheQueryHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
 
         var result = await handler.Handle(new ObterClienteDetalheQuery(cliente.Id), CancellationToken.None);
 
@@ -51,7 +51,7 @@ public class ObterClienteDetalheQueryHandlerTests
 
         await db.SaveChangesAsync();
 
-        var handler = new ObterClienteDetalheQueryHandler(db, TenantTeste.Contexto());
+        var handler = new ObterClienteDetalheQueryHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
 
         var result = await handler.Handle(new ObterClienteDetalheQuery(cliente.Id), CancellationToken.None);
 
@@ -84,7 +84,7 @@ public class ObterClienteDetalheQueryHandlerTests
 
         await db.SaveChangesAsync();
 
-        var handler = new ObterClienteDetalheQueryHandler(db, TenantTeste.Contexto());
+        var handler = new ObterClienteDetalheQueryHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
         var result = await handler.Handle(new ObterClienteDetalheQuery(cliente.Id), CancellationToken.None);
 
         Assert.NotNull(result);
@@ -155,8 +155,9 @@ public class ObterClienteDetalheQueryHandlerTests
         public override DateTimeOffset GetUtcNow() => new(utcNow);
     }
 
-    private static ObterClienteDetalheQueryHandler CriarHandler(AppDbContext db, DateTime utcNow) =>
-        new(db, TenantTeste.Contexto(), new FixedTimeProvider(utcNow));
+    private static ObterClienteDetalheQueryHandler CriarHandler(
+        AppDbContext db, DateTime utcNow, PlanoAssinatura plano = PlanoAssinatura.Ouro) =>
+        new(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano(plano), new FixedTimeProvider(utcNow));
 
     [Fact]
     public async Task Handle_DeveIncluirEmprestimosEmAbertoDoCliente()
@@ -174,7 +175,7 @@ public class ObterClienteDetalheQueryHandlerTests
         db.EmprestimosVasilhames.Add(quitado);
         await db.SaveChangesAsync();
 
-        var handler = new ObterClienteDetalheQueryHandler(db, TenantTeste.Contexto());
+        var handler = new ObterClienteDetalheQueryHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
         var result = await handler.Handle(new ObterClienteDetalheQuery(cliente.Id), CancellationToken.None);
 
         Assert.NotNull(result);
@@ -192,10 +193,39 @@ public class ObterClienteDetalheQueryHandlerTests
         db.Clientes.Add(cliente);
         await db.SaveChangesAsync();
 
-        var handler = new ObterClienteDetalheQueryHandler(db, TenantTeste.Contexto());
+        var handler = new ObterClienteDetalheQueryHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
         var result = await handler.Handle(new ObterClienteDetalheQuery(cliente.Id), CancellationToken.None);
 
         Assert.NotNull(result);
         Assert.Empty(result!.Emprestimos);
+    }
+
+    /// <summary>
+    /// A ficha do cliente mostra a recompra aprendida — recurso do módulo Recorrência (Prata). No
+    /// Grátis a lista precisa vir vazia: é dado derivado de um módulo não contratado, e a ficha é
+    /// justamente onde ele apareceria sem passar por nenhuma tela de relatório.
+    /// </summary>
+    [Fact]
+    public async Task Handle_PlanoGratis_NaoDeveRetornarRecompras()
+    {
+        using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
+        var cliente = new Cliente("Maria Souza", "11999999999", "Rua A, 10");
+        var produto = new Produto("Botijão 13kg", TipoProduto.Gas, 100m, 60m, 80m, 5,
+            avisarRecompra: true, diasPadraoRecompra: 45);
+        produto.RegistrarEntrada(10);
+        db.Clientes.Add(cliente);
+        db.Produtos.Add(produto);
+
+        var venda = new Venda(cliente.Id, FormaPagamento.Dinheiro, new DateTime(2026, 7, 17, 14, 0, 0, DateTimeKind.Utc));
+        venda.AdicionarItem(produto.Id, 1, 100m, 60m);
+        db.Vendas.Add(venda);
+        await db.SaveChangesAsync();
+        await RecalcularEPersistirAsync(db, cliente.Id, produto.Id);
+
+        var handler = CriarHandler(db, new DateTime(2026, 9, 15, 14, 0, 0, DateTimeKind.Utc), PlanoAssinatura.Gratis);
+        var result = await handler.Handle(new ObterClienteDetalheQuery(cliente.Id), CancellationToken.None);
+
+        Assert.NotNull(result);
+        Assert.Empty(result!.Recompras);
     }
 }

@@ -6,11 +6,13 @@ using Microsoft.Extensions.DependencyInjection;
 
 using MudBlazor.Services;
 
+using RevendaApp.Domain.Enums;
 using RevendaApp.Infrastructure;
 using RevendaApp.Infrastructure.Tenancy;
 using RevendaApp.UnitTests.TestHelpers;
 using RevendaApp.Web.Common;
 using RevendaApp.Web.Common.Authorization;
+using RevendaApp.Web.Features.Assinatura;
 using RevendaApp.Web.Features.Estoque.Listar;
 using RevendaApp.Web.Features.Estoque.Vasilhames;
 
@@ -95,6 +97,8 @@ public class EstoqueListaAdminTests
         ctx.Services.AddSingleton<AppDbContext>(InMemoryDbContextFactory.Create());
         ctx.Services.AddSingleton<ITenantContext>(new FakeTenantContext(TenantTeste.EmpresaId, nomeEmpresa: "Empresa Teste"));
         ctx.Services.AddSingleton<IdentidadeEmpresaService>();
+        ctx.Services.AddSingleton<RevendaApp.Web.Common.Planos.IAssinaturaContext>(
+            new RevendaApp.UnitTests.TestHelpers.AssinaturaContextFakePlano());
         ctx.Services.AddSingleton(new VendasAtualizadasNotifier());
         ctx.Services.AddSingleton<IUsuarioAutenticado>(new FakeUsuarioAutenticado(ehAdmin));
 
@@ -135,6 +139,11 @@ public class EstoqueListaAdminTests
         {
             switch (query)
             {
+                // A tela consulta o plano antes das queries gated (Vasilhames = Prata).
+                case ObterMinhaAssinaturaQuery:
+                    return ValueTask.FromResult((TResponse)(object)new MinhaAssinaturaResult(
+                        false, PlanoAssinatura.Ouro, StatusAssinatura.Ativa, null, 99m, false));
+
                 case ListarProdutosQuery:
                     ConsultasDeProdutos++;
                     return ValueTask.FromResult((TResponse)(object)Array.Empty<ProdutoListItem>());

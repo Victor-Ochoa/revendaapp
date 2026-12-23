@@ -93,6 +93,9 @@ public class ConcorrenciaBehaviorTests
         using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
         servicos.AddScoped(_ => db);
         servicos.AddScoped<SemaforoDoCircuito>();
+        servicos.AddScoped<RevendaApp.Web.Common.Planos.IAssinaturaContext>(
+            _ => new RevendaApp.Web.Common.Planos.AssinaturaContext(
+                db, new FakeTenantContext(TenantTeste.EmpresaId), TimeProvider.System));
 
         using var provider = servicos.BuildServiceProvider();
         using var escopo = provider.CreateScope();
@@ -105,7 +108,8 @@ public class ConcorrenciaBehaviorTests
             pipeline,
             maisExterno => Assert.IsType<SerializacaoDbContextBehavior<RegistrarPagamentoCommand, RegistrarPagamentoResult>>(maisExterno),
             externo => Assert.IsType<ConcorrenciaBehavior<RegistrarPagamentoCommand, RegistrarPagamentoResult>>(externo),
-            interno => Assert.IsType<ValidationBehavior<RegistrarPagamentoCommand, RegistrarPagamentoResult>>(interno));
+            validacao => Assert.IsType<ValidationBehavior<RegistrarPagamentoCommand, RegistrarPagamentoResult>>(validacao),
+            maisInterno => Assert.IsType<AssinaturaBehavior<RegistrarPagamentoCommand, RegistrarPagamentoResult>>(maisInterno));
     }
 
     /// <summary>

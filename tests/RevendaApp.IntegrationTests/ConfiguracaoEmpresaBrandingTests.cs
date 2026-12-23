@@ -178,7 +178,8 @@ public class ConfiguracaoEmpresaBrandingTests(WebAppFixture fixture) : IClassFix
                 var authProvider = new FakeAuthenticationStateProvider(_email, ApplicationRole.Admin);
                 var usuarioAutenticado = new RevendaApp.Web.Common.Authorization.UsuarioAutenticado(authProvider, userManager);
 
-                var handler = new EditarConfigEmpresaCommandHandler(db, tenant, usuarioAutenticado, authProvider);
+                var handler = new EditarConfigEmpresaCommandHandler(db, tenant, usuarioAutenticado,
+                    new RevendaApp.Web.Common.Planos.AssinaturaContext(db, tenant, TimeProvider.System), authProvider);
 
                 var editado = await handler.Handle(
                     new EditarConfigEmpresaCommand(nomeNovo), CancellationToken.None);

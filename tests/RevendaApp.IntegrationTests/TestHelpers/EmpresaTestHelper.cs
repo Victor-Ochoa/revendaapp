@@ -37,7 +37,9 @@ public static class EmpresaTestHelper
     /// Slug único. Quando omitido, é derivado de <paramref name="nome"/> + sufixo aleatório curto.
     /// </param>
     public static async Task<Empresa> CriarEmpresaAsync(
-        AppDbContext db, string nome, string? identificador = null)
+        AppDbContext db, string nome, string? identificador = null,
+        RevendaApp.Domain.Enums.PlanoAssinatura plano = RevendaApp.Domain.Enums.PlanoAssinatura.Ouro,
+        bool isento = true)
     {
         ArgumentNullException.ThrowIfNull(db);
 
@@ -52,6 +54,10 @@ public static class EmpresaTestHelper
             bairro: "Centro",
             cidade: "São Paulo",
             estado: "SP");
+
+        // Padrão: Ouro isenta — os testes de isolamento/feature não existem para exercitar plano, e
+        // um plano restritivo bloquearia fiado/despesas e produziria falhas sem relação com o caso.
+        empresa.DefinirAssinatura(plano, isento: isento);
 
         db.Set<Empresa>().Add(empresa);
         await db.SaveChangesAsync();

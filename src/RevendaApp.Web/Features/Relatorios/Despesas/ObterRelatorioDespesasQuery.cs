@@ -1,6 +1,7 @@
 using Mediator;
 
 using RevendaApp.Domain.Enums;
+using RevendaApp.Web.Common.Planos;
 
 namespace RevendaApp.Web.Features.Relatorios.Despesas;
 
@@ -16,7 +17,10 @@ public sealed record ObterRelatorioDespesasQuery(
     Guid? FuncionarioId = null,
     Guid? ProdutoId = null,
     Guid? QuemLancouUsuarioId = null,
-    StatusDespesa? Status = null) : IQuery<RelatorioDespesasResult>;
+    StatusDespesa? Status = null) : IQuery<RelatorioDespesasResult>, IExigeModuloPlano
+{
+    public ModuloPlano Modulo => ModuloPlano.Despesas;
+}
 
 public sealed record RelatorioDespesasResult(
     decimal TotalGeral,

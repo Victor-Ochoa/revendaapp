@@ -102,6 +102,16 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
     /// </remarks>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
+    /// <summary>
+    /// Faturas da assinatura, uma linha por mês cobrado.
+    /// </summary>
+    /// <remarks>
+    /// Tabela <b>global</b>, como <see cref="RegistrosAuditoria"/>: sem filtro por empresa e sem
+    /// carimbo do interceptor. A central lê todas as faturas; uma consulta por empresa filtra
+    /// explicitamente por <c>EmpresaId</c>.
+    /// </remarks>
+    public DbSet<FaturaAssinatura> FaturasAssinatura => Set<FaturaAssinatura>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);

@@ -1,9 +1,68 @@
 using RevendaApp.Domain.Entities;
+using RevendaApp.Domain.Enums;
 
 namespace RevendaApp.UnitTests.Domain;
 
 public class EmpresaTests
 {
+    [Fact]
+    public void Empresa_nasce_no_plano_gratis_sem_vencimento_e_sem_isencao()
+    {
+        var empresa = new Empresa("andre", "André Gás e Água");
+
+        Assert.Equal(PlanoAssinatura.Gratis, empresa.Plano);
+        Assert.Null(empresa.VencimentoEm);
+        Assert.False(empresa.Isento);
+        Assert.Equal(0m, empresa.ValorMensal);
+    }
+
+    [Fact]
+    public void Empresa_DefinirAssinatura_grava_plano_vencimento_valor_e_isencao()
+    {
+        var empresa = new Empresa("andre", "André Gás e Água");
+        var vencimento = new DateTime(2027, 1, 15, 0, 0, 0, DateTimeKind.Utc);
+
+        empresa.DefinirAssinatura(PlanoAssinatura.Ouro, vencimento, 99m, isento: false);
+
+        Assert.Equal(PlanoAssinatura.Ouro, empresa.Plano);
+        Assert.Equal(vencimento, empresa.VencimentoEm);
+        Assert.Equal(99m, empresa.ValorMensal);
+        Assert.False(empresa.Isento);
+    }
+
+    [Fact]
+    public void Empresa_DefinirAssinatura_plano_gratis_limpa_vencimento_e_valor()
+    {
+        var empresa = new Empresa("andre", "André Gás e Água");
+        empresa.DefinirAssinatura(PlanoAssinatura.Prata, DateTime.UtcNow, 49m);
+
+        empresa.DefinirAssinatura(PlanoAssinatura.Gratis, DateTime.UtcNow, 49m);
+
+        Assert.Equal(PlanoAssinatura.Gratis, empresa.Plano);
+        Assert.Null(empresa.VencimentoEm);
+        Assert.Equal(0m, empresa.ValorMensal);
+    }
+
+    [Fact]
+    public void Empresa_DefinirAssinatura_recusa_valor_negativo()
+    {
+        var empresa = new Empresa("andre", "André Gás e Água");
+
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => empresa.DefinirAssinatura(PlanoAssinatura.Prata, DateTime.UtcNow, -1m));
+    }
+
+    [Fact]
+    public void Empresa_DefinirAssinatura_renovar_sem_valor_preserva_o_valor_mensal()
+    {
+        var empresa = new Empresa("andre", "André Gás e Água");
+        empresa.DefinirAssinatura(PlanoAssinatura.Prata, DateTime.UtcNow, 49m);
+
+        empresa.DefinirAssinatura(PlanoAssinatura.Prata, DateTime.UtcNow.AddMonths(1));
+
+        Assert.Equal(49m, empresa.ValorMensal);
+    }
+
     [Fact]
     public void Empresa_criada_inicializa_CriadaEm_e_Ativo_true()
     {

@@ -2,8 +2,11 @@
 @attribute [Authorize(Policy = RevendaApp.Web.Common.Authorization.Politicas.ApenasEmpresa)]
 @rendermode InteractiveServer
 
+@using RevendaApp.Domain.Enums
 @using RevendaApp.Web.Common
 @using RevendaApp.Web.Common.Authorization
+@using RevendaApp.Web.Components
+@using RevendaApp.Web.Features.Assinatura
 @using RevendaApp.Web.Features.Estoque.Editar
 @using RevendaApp.Web.Features.Estoque.Historico
 @using RevendaApp.Web.Features.Estoque.Listar
@@ -91,7 +94,7 @@ else
     </MudTable>
 }
 
-@if (_ehAdministrador)
+@if (_ehAdministrador && _permiteVasilhames)
 {
     <MudText Typo="Typo.h5" Class="mt-6 mb-2">Controle de Vasilhames</MudText>
     <MudText Typo="Typo.body2" Class="mb-4">
@@ -140,11 +143,19 @@ else
     private bool _ehAdministrador;
     private IDisposable? _subscription;
 
+    /// <summary>Vasilhames é módulo Prata: sem ele o bloco não aparece e a query não é enviada.</summary>
+    private bool _permiteVasilhames;
+
     protected override async Task OnInitializedAsync()
     {
         _ehAdministrador = await UsuarioAutenticado.EhAdministradorAsync();
+        // A query de vasilhames é gated no servidor (AssinaturaBehavior): enviá-la no plano Grátis
+        // lançaria e derrubaria a página de estoque inteira.
+        var assinatura = await Sender.Send(new ObterMinhaAssinaturaQuery());
+        _permiteVasilhames = assinatura.PermiteModulo(ModuloPlano.Vasilhames);
+
         await CarregarAsync();
-        if (_ehAdministrador)
+        if (_ehAdministrador && _permiteVasilhames)
         {
             await CarregarControleVasilhamesAsync();
         }
@@ -157,7 +168,7 @@ else
     private async Task RecarregarAposVendaAsync()
     {
         await CarregarAsync();
-        if (_ehAdministrador)
+        if (_ehAdministrador && _permiteVasilhames)
         {
             await CarregarControleVasilhamesAsync();
         }
@@ -207,7 +218,7 @@ else
             // A edição pode ligar/desligar o "Controla vasilhame" do produto, que passa a entrar
             // (ou sair) do Controle de Vasilhames e altera os disponíveis. Recarrega o controle
             // se a tela o mostra, para refletir a mudança sem precisar recarregar a página.
-            if (_ehAdministrador)
+            if (_ehAdministrador && _permiteVasilhames)
             {
                 await CarregarControleVasilhamesAsync();
             }
@@ -232,7 +243,7 @@ else
             // A movimentação (ex.: entrada) de produto com controle muda o depósito de vazios
             // (entrada consome; saída não mexe). Recarrega o controle de vasilhames se a tela o
             // mostra, para os disponíveis/emprestados refletirem a mudança.
-            if (_ehAdministrador)
+            if (_ehAdministrador && _permiteVasilhames)
             {
                 await CarregarControleVasilhamesAsync();
             }

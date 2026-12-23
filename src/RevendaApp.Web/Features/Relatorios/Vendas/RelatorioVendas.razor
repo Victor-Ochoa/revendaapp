@@ -5,6 +5,8 @@
 @using RevendaApp.Domain.Enums
 @using RevendaApp.Web.Common
 @using RevendaApp.Web.Common.Relatorios
+@using RevendaApp.Web.Components
+@using RevendaApp.Web.Features.Assinatura
 @using RevendaApp.Web.Features.Admin.Vendas
 @using RevendaApp.Web.Features.Despesas.Funcionarios
 @using RevendaApp.Web.Features.Relatorios.Vendas
@@ -12,6 +14,17 @@
 @inject ISender Sender
 
 <PageTitle>Vendas</PageTitle>
+
+@if (_moduloLiberado == false)
+{
+    <AvisoPlano Modulo="ModuloPlano.RelatorioPeriodo" />
+}
+else if (_moduloLiberado is null)
+{
+    <MudProgressCircular Indeterminate="true" />
+}
+else
+{
 
 @* Cabeçalho próprio (não usa o RelatorioShell, que é só mês/ano): este relatório tem período livre
    e o recorte portaria × tele-entrega. *@
@@ -295,6 +308,7 @@ else
         </MudTable>
     </MudPaper>
 }
+}
 
 @code {
     /// <summary>Presets do seletor de período. "Personalizado" habilita os campos De/Até.</summary>
@@ -319,8 +333,19 @@ else
     private List<ChartSeries<double>> _seriePorDia = [];
     private string[] _rotulosDias = [];
 
+    /// <summary>null = ainda não sabemos; false = plano não libera relatório por período (não envia a query).</summary>
+    private bool? _moduloLiberado;
+
     protected override async Task OnInitializedAsync()
     {
+        // Relatório por período é módulo Prata: sem ele a query gated lançaria e derrubaria a página.
+        var assinatura = await Sender.Send(new ObterMinhaAssinaturaQuery());
+        _moduloLiberado = assinatura.PermiteModulo(ModuloPlano.RelatorioPeriodo);
+        if (!_moduloLiberado.Value)
+        {
+            return;
+        }
+
         // Inclui inativos: o filtro do relatório também serve para o histórico de quem saiu.
         _funcionarios = await Sender.Send(new ListarFuncionariosQuery(IncluirInativos: true));
         _portaria = await Sender.Send(new ObterClientePortariaQuery());

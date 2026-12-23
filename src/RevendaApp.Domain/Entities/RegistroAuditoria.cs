@@ -53,6 +53,12 @@ public class RegistroAuditoria
         /// <summary>O super admin reativou uma empresa pela central.</summary>
         public const string EmpresaReativada = "EmpresaReativada";
 
+        /// <summary>O super admin alterou o plano/vencimento/isenção da assinatura de uma empresa.</summary>
+        public const string AssinaturaAlterada = "AssinaturaAlterada";
+
+        /// <summary>O super admin registrou o pagamento de uma fatura de assinatura.</summary>
+        public const string AssinaturaPaga = "AssinaturaPaga";
+
         /// <summary>O super admin criou um usuário numa empresa pela central.</summary>
         public const string UsuarioCriado = "UsuarioCriado";
 

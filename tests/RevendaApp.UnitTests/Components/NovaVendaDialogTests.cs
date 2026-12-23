@@ -9,8 +9,10 @@ using Microsoft.Extensions.DependencyInjection;
 using MudBlazor;
 using MudBlazor.Services;
 
+using RevendaApp.Domain.Assinatura;
 using RevendaApp.Domain.Enums;
 using RevendaApp.Web.Common;
+using RevendaApp.Web.Features.Assinatura;
 using RevendaApp.Web.Features.Estoque.Listar;
 using RevendaApp.Web.Features.Vendas.NovaVenda;
 
@@ -131,12 +133,99 @@ public class NovaVendaDialogTests
     }
 
     /// <summary>
+    /// No plano Grátis o Fiado não existe na tabela de planos. A opção continua visível (a
+    /// convenção do projeto é não esconder funcionalidade), mas fica <b>desabilitada</b> — e o
+    /// servidor recusa de qualquer forma (<c>ExigirModulosDosEfeitosDaVendaAsync</c>), porque a
+    /// UI sozinha não é limite de segurança.
+    /// </summary>
+    [Fact]
+    public async Task Plano_gratis_desabilita_fiado_na_venda()
+    {
+        await using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.Services.AddMudServices();
+        ctx.Services.AddSingleton<ISender>(new SenderQueRecusaVenda(falhar: false));
+        ctx.Services.AddSingleton(new VendasAtualizadasNotifier());
+
+        var (_, dialogo) = RenderDialogo(ctx, PlanoAssinatura.Gratis);
+
+        // A modal renderiza as opções de forma de pagamento; Fiado é a única que depende do plano.
+        var fiado = dialogo.FindComponents<MudSelectItem<FormaPagamento>>()
+            .Single(i => i.Instance.Value == FormaPagamento.Fiado);
+
+        Assert.True(fiado.Instance.Disabled);
+        Assert.Contains("plano Prata", dialogo.Markup, StringComparison.Ordinal);
+    }
+
+    /// <summary>Controle positivo: no Ouro (plano que libera tudo) o Fiado está selecionável.</summary>
+    [Fact]
+    public async Task Plano_ouro_permite_fiado_na_venda()
+    {
+        await using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.Services.AddMudServices();
+        ctx.Services.AddSingleton<ISender>(new SenderQueRecusaVenda(falhar: false));
+        ctx.Services.AddSingleton(new VendasAtualizadasNotifier());
+
+        var (_, dialogo) = RenderDialogo(ctx, PlanoAssinatura.Ouro);
+
+        var fiado = dialogo.FindComponents<MudSelectItem<FormaPagamento>>()
+            .Single(i => i.Instance.Value == FormaPagamento.Fiado);
+
+        Assert.False(fiado.Instance.Disabled);
+    }
+
+    /// <summary>
+    /// O empréstimo de vasilhame é do plano Prata+. No Grátis o switch aparece (não se esconde
+    /// funcionalidade) mas fica desabilitado — e o servidor recusa a venda com item de empréstimo.
+    /// </summary>
+    [Fact]
+    public async Task Plano_gratis_desabilita_emprestimo_de_vasilhame_na_venda()
+    {
+        await using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.Services.AddMudServices();
+        ctx.Services.AddSingleton<ISender>(new SenderQueRecusaVenda(falhar: false, controlaVasilhame: true));
+        ctx.Services.AddSingleton(new VendasAtualizadasNotifier());
+
+        var (_, dialogo) = RenderDialogo(ctx, PlanoAssinatura.Gratis);
+
+        var emprestimo = dialogo.FindComponents<MudSwitch<bool>>()
+            .Single(x => x.Markup.Contains("É empréstimo", StringComparison.Ordinal));
+
+        Assert.True(emprestimo.Instance.Disabled);
+    }
+
+    /// <summary>Controle positivo: no Ouro o switch de empréstimo fica habilitado.</summary>
+    [Fact]
+    public async Task Plano_ouro_permite_emprestimo_de_vasilhame_na_venda()
+    {
+        await using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.Services.AddMudServices();
+        ctx.Services.AddSingleton<ISender>(new SenderQueRecusaVenda(falhar: false, controlaVasilhame: true));
+        ctx.Services.AddSingleton(new VendasAtualizadasNotifier());
+
+        var (_, dialogo) = RenderDialogo(ctx, PlanoAssinatura.Ouro);
+
+        var emprestimo = dialogo.FindComponents<MudSwitch<bool>>()
+            .Single(x => x.Markup.Contains("É empréstimo", StringComparison.Ordinal));
+
+        Assert.False(emprestimo.Instance.Disabled);
+    }
+
+    /// <summary>
     /// Renderiza o diálogo dentro de um <c>MudDialogProvider</c> real (é ele que fornece o
     /// <see cref="IMudDialogInstance"/> por cascata). O cliente inicial é pré-selecionado para que
     /// "Registrar Venda" fique habilitado — sem cliente a modal abre com a configuração bloqueada.
     /// </summary>
-    private static (IRenderedComponent<DialogHost> Provider, IRenderedComponent<NovaVendaDialog> Dialogo) RenderDialogo(BunitContext ctx)
+    private static (IRenderedComponent<DialogHost> Provider, IRenderedComponent<NovaVendaDialog> Dialogo) RenderDialogo(
+        BunitContext ctx, PlanoAssinatura plano = PlanoAssinatura.Ouro)
     {
+        // A modal consulta o plano pelo Sender (não pelo IAssinaturaContext), para não tocar o
+        // AppDbContext scoped fora do portão do circuito.
+        ((SenderQueRecusaVenda)ctx.Services.GetRequiredService<ISender>()).Plano = plano;
+
         var provider = ctx.Render<DialogHost>();
         var dialogService = ctx.Services.GetRequiredService<IDialogService>();
 
@@ -168,7 +257,7 @@ public class NovaVendaDialogTests
     /// produto válidos (a modal precisa deles para liberar a configuração) e, na gravação, ou lança
     /// a recusa de negócio, ou devolve uma venda registrada.
     /// </summary>
-    private sealed class SenderQueRecusaVenda(bool falhar = true, bool usuarioLogadoNaLista = true) : ISender
+    private sealed class SenderQueRecusaVenda(bool falhar = true, bool usuarioLogadoNaLista = true, bool controlaVasilhame = false) : ISender
     {
         public static readonly Guid ClienteId = Guid.Parse("22222222-2222-2222-2222-222222222222");
         public static readonly Guid ProdutoId = Guid.Parse("33333333-3333-3333-3333-333333333333");
@@ -185,6 +274,9 @@ public class NovaVendaDialogTests
 
         /// <summary>Funcionário que a modal enviou no comando de venda.</summary>
         public Guid? FuncionarioEnviado { get; private set; }
+
+        /// <summary>Plano que a modal enxerga ao montar o seletor de forma de pagamento.</summary>
+        public PlanoAssinatura Plano { get; set; } = PlanoAssinatura.Ouro;
 
         public void EsperarVendaEnviada() =>
             Assert.True(_vendaEnviada.Task.Wait(TimeSpan.FromSeconds(5)), "A modal não enviou a venda.");
@@ -215,12 +307,16 @@ public class NovaVendaDialogTests
                 case ListarProdutosQuery:
                     return ValueTask.FromResult((TResponse)(object)new List<ProdutoListItem>
                     {
-                        new(ProdutoId, "Gás 13kg", TipoProduto.Gas, 100m, 80m, 90m, 5, 1, false, true, false, 0, 0, 0),
+                        new(ProdutoId, "Gás 13kg", TipoProduto.Gas, 100m, 80m, 90m, 5, 1, false, true, controlaVasilhame, 0, 0, 0),
                     });
 
                 case ObterClienteParaVendaQuery:
                     return ValueTask.FromResult((TResponse)(object)new ClienteSugestao(
                         ClienteId, "Cliente Teste", "(11) 90000-0000", "Rua Teste, 100", 0m, 0m));
+
+                case ObterMinhaAssinaturaQuery:
+                    return ValueTask.FromResult((TResponse)(object)new MinhaAssinaturaResult(
+                        false, Plano, StatusAssinatura.Ativa, null, 0m, false));
 
                 case ObterPrecosPersonalizadosQuery:
                     return ValueTask.FromResult((TResponse)(object)new Dictionary<Guid, decimal>());

@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using RevendaApp.Domain.Entities;
 using RevendaApp.Infrastructure;
 using RevendaApp.Infrastructure.Tenancy;
+using RevendaApp.Web.Common;
 
 namespace RevendaApp.Web.Features.Central.ListarEmpresas;
 
@@ -13,7 +14,10 @@ namespace RevendaApp.Web.Features.Central.ListarEmpresas;
 /// filtro global, e conta os usuários de cada empresa em <b>uma única</b> consulta agrupada —
 /// nada de N+1 por linha.
 /// </summary>
-public sealed class ListarEmpresasQueryHandler(AppDbContext db, ITenantContext tenant)
+public sealed class ListarEmpresasQueryHandler(
+    AppDbContext db,
+    ITenantContext tenant,
+    TimeProvider timeProvider)
     : IQueryHandler<ListarEmpresasQuery, IReadOnlyList<EmpresaResumo>>
 {
     public async ValueTask<IReadOnlyList<EmpresaResumo>> Handle(ListarEmpresasQuery query, CancellationToken cancellationToken)
@@ -59,20 +63,39 @@ public sealed class ListarEmpresasQueryHandler(AppDbContext db, ITenantContext t
                 e.Estado,
                 e.CorPrimaria,
                 TemLogo = e.Logo != null,
+                e.Plano,
+                e.Isento,
+                e.VencimentoEm,
             })
             .ToListAsync(cancellationToken);
 
+        var hoje = DateOnly.FromDateTime(BrasilTimeZone.ParaBrasilia(timeProvider.GetUtcNow().UtcDateTime));
+
         return resumos
-            .Select(e => new EmpresaResumo(
-                e.Id,
-                e.Nome,
-                e.Identificador,
-                e.Ativo,
-                e.Cidade,
-                e.Estado,
-                totalPorEmpresa.GetValueOrDefault(e.Id),
-                e.CorPrimaria,
-                e.TemLogo))
+            .Select(e =>
+            {
+                var vencimento = e.VencimentoEm is { } v
+                    ? DateOnly.FromDateTime(BrasilTimeZone.ParaBrasilia(v))
+                    : (DateOnly?)null;
+
+                return new EmpresaResumo(
+                    e.Id,
+                    e.Nome,
+                    e.Identificador,
+                    e.Ativo,
+                    e.Cidade,
+                    e.Estado,
+                    totalPorEmpresa.GetValueOrDefault(e.Id),
+                    e.CorPrimaria,
+                    e.TemLogo,
+                    e.Plano,
+                    RevendaApp.Domain.Assinatura.StatusAssinaturaHelper.Calcular(
+                        e.Plano, vencimento, e.Isento, hoje),
+                    e.VencimentoEm,
+                    RevendaApp.Domain.Assinatura.AvisoCobrancaHelper.Avaliar(
+                        e.Plano, vencimento, e.Isento, hoje),
+                    RevendaApp.Domain.Assinatura.AvisoCobrancaHelper.DiasRestantes(vencimento, hoje));
+            })
             .ToList();
     }
 

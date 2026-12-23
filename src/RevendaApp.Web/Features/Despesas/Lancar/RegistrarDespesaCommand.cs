@@ -1,5 +1,8 @@
 using Mediator;
 
+using RevendaApp.Domain.Enums;
+using RevendaApp.Web.Common.Planos;
+
 namespace RevendaApp.Web.Features.Despesas.Lancar;
 
 /// <summary>
@@ -15,4 +18,7 @@ public sealed record RegistrarDespesaCommand(
     Guid? VeiculoId = null,
     Guid? FuncionarioId = null,
     Guid? ProdutoId = null,
-    string? Observacao = null) : ICommand<Guid>;
+    string? Observacao = null) : ICommand<Guid>, IExigeModuloPlano
+{
+    public ModuloPlano Modulo => ModuloPlano.Despesas;
+}

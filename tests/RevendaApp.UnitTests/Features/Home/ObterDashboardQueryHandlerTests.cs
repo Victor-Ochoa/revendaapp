@@ -791,6 +791,120 @@ public class ObterDashboardQueryHandlerTests
         public override DateTimeOffset GetUtcNow() => new(utcNow);
     }
 
-    private static ObterDashboardQueryHandler CriarHandler(AppDbContext db, DateTime utcNow) =>
-        new(db, TenantTeste.Contexto(), new FixedTimeProvider(utcNow));
+    private static ObterDashboardQueryHandler CriarHandler(
+        AppDbContext db, DateTime utcNow, PlanoAssinatura plano = PlanoAssinatura.Ouro) =>
+        new(db, TenantTeste.Contexto(), new FixedTimeProvider(utcNow), new AssinaturaContextFakePlano(plano));
+
+    /// <summary>
+    /// Vasilhames são do plano Prata. O dashboard é do Grátis, então os contadores precisam vir
+    /// zerados para quem não tem o módulo — mesmo com produtos que controlam vasilhame no banco.
+    /// </summary>
+    [Fact]
+    public async Task Handle_DeveZerarContadoresDeVasilhame_QuandoPlanoNaoLiberaOModulo()
+    {
+        var (db, _, _, _) = await CriarBaseAsync();
+        var comControle = new Produto("Botijão 13kg Controla", TipoProduto.Gas, 100m, 60m, 80m, controlaVasilhame: true);
+        comControle.RegistrarEntrada(10);
+        comControle.RegistrarEntradaVasilhame(5);
+        comControle.RegistrarEmprestimoVasilhame(3);
+        db.Produtos.Add(comControle);
+        await db.SaveChangesAsync();
+
+        var result = await CriarHandler(db, FixedNow, PlanoAssinatura.Gratis)
+            .Handle(new ObterDashboardQuery(PeriodoDashboard.Hoje), CancellationToken.None);
+
+        Assert.False(result.PermiteVasilhames);
+        var item = Assert.Single(result.Vasilhames, v => v.ProdutoId == comControle.Id);
+        Assert.Equal(0, item.Vasilhame);
+        Assert.Equal(0, item.Emprestado);
+        Assert.Equal(10, item.Estoque); // estoque é do plano Grátis: continua visível
+    }
+
+    /// <summary>
+    /// O aviso de recompra é do plano Prata. Sem o módulo a lista vem vazia — e nem consultada:
+    /// a recorrência é dado aprendido de um recurso que o cliente não contratou.
+    /// </summary>
+    [Fact]
+    public async Task Handle_NaoDeveRetornarRecompras_QuandoPlanoNaoLiberaOModulo()
+    {
+        var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
+        var cliente = new Cliente("Maria Souza", "11999999999", "Rua A, 10");
+        var produto = new Produto("Botijão 13kg", TipoProduto.Gas, 100m, 60m, 80m, 5,
+            avisarRecompra: true, diasPadraoRecompra: 45);
+        produto.RegistrarEntrada(10);
+        db.Clientes.Add(cliente);
+        db.Produtos.Add(produto);
+
+        var venda = new Venda(cliente.Id, FormaPagamento.Dinheiro, new DateTime(2026, 8, 1, 14, 0, 0, DateTimeKind.Utc));
+        venda.AdicionarItem(produto.Id, 1, 100m, 60m);
+        db.Vendas.Add(venda);
+        await db.SaveChangesAsync();
+        await RecalcularEPersistirAsync(db, cliente.Id, produto.Id);
+
+        var result = await CriarHandler(db, FixedNow, PlanoAssinatura.Gratis)
+            .Handle(new ObterDashboardQuery(PeriodoDashboard.Hoje), CancellationToken.None);
+
+        Assert.False(result.PermiteRecorrencia);
+        Assert.Empty(result.Recompras);
+    }
+
+    /// <summary>Controle positivo: no Prata a recompra vencida aparece normalmente.</summary>
+    [Fact]
+    public async Task Handle_DeveRetornarRecompras_QuandoPlanoLiberaOModulo()
+    {
+        var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
+        var cliente = new Cliente("Maria Souza", "11999999999", "Rua A, 10");
+        var produto = new Produto("Botijão 13kg", TipoProduto.Gas, 100m, 60m, 80m, 5,
+            avisarRecompra: true, diasPadraoRecompra: 45);
+        produto.RegistrarEntrada(10);
+        db.Clientes.Add(cliente);
+        db.Produtos.Add(produto);
+
+        var venda = new Venda(cliente.Id, FormaPagamento.Dinheiro, new DateTime(2026, 8, 1, 14, 0, 0, DateTimeKind.Utc));
+        venda.AdicionarItem(produto.Id, 1, 100m, 60m);
+        db.Vendas.Add(venda);
+        await db.SaveChangesAsync();
+        await RecalcularEPersistirAsync(db, cliente.Id, produto.Id);
+
+        var result = await CriarHandler(db, FixedNow, PlanoAssinatura.Prata)
+            .Handle(new ObterDashboardQuery(PeriodoDashboard.Hoje), CancellationToken.None);
+
+        Assert.True(result.PermiteRecorrencia);
+        Assert.Contains(result.Recompras, r => r.ClienteId == cliente.Id && r.ProdutoId == produto.Id);
+    }
+
+    /// <summary>
+    /// Fiado é do plano Prata. O tile "Total devedor" e a lista "Top devedores" são o resumo do
+    /// módulo — sem a checagem, o cliente Grátis acompanharia a carteira de fiado sem contratá-la.
+    /// </summary>
+    [Fact]
+    public async Task Handle_DeveZerarSaldoDevedor_QuandoPlanoNaoLiberaOFiado()
+    {
+        var (db, cliente, _, _) = await CriarBaseAsync();
+        cliente.AdicionarSaldoDevedor(150m);
+        await db.SaveChangesAsync();
+
+        var result = await CriarHandler(db, FixedNow, PlanoAssinatura.Gratis)
+            .Handle(new ObterDashboardQuery(PeriodoDashboard.Hoje), CancellationToken.None);
+
+        Assert.False(result.PermiteFiado);
+        Assert.Equal(0m, result.TotalDevedor);
+        Assert.Empty(result.TopDevedores);
+    }
+
+    /// <summary>Controle positivo: no Prata o saldo devedor aparece normalmente.</summary>
+    [Fact]
+    public async Task Handle_DeveRetornarSaldoDevedor_QuandoPlanoLiberaOFiado()
+    {
+        var (db, cliente, _, _) = await CriarBaseAsync();
+        cliente.AdicionarSaldoDevedor(150m);
+        await db.SaveChangesAsync();
+
+        var result = await CriarHandler(db, FixedNow, PlanoAssinatura.Prata)
+            .Handle(new ObterDashboardQuery(PeriodoDashboard.Hoje), CancellationToken.None);
+
+        Assert.True(result.PermiteFiado);
+        Assert.Equal(150m, result.TotalDevedor);
+        Assert.Single(result.TopDevedores);
+    }
 }

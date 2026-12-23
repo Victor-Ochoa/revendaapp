@@ -2,20 +2,33 @@ using Mediator;
 
 using Microsoft.EntityFrameworkCore;
 
+using RevendaApp.Domain.Enums;
 using RevendaApp.Infrastructure;
 using RevendaApp.Infrastructure.Tenancy;
 using RevendaApp.Web.Common;
+using RevendaApp.Web.Common.Planos;
 using RevendaApp.Web.Features.Clientes.Emprestimos;
 
 namespace RevendaApp.Web.Features.Clientes.Detalhe;
 
-public sealed class ObterClienteDetalheQueryHandler(AppDbContext db, ITenantContext tenant, TimeProvider? timeProvider = null)
+public sealed class ObterClienteDetalheQueryHandler(
+    AppDbContext db,
+    ITenantContext tenant,
+    IAssinaturaContext assinatura,
+    TimeProvider? timeProvider = null)
     : IQueryHandler<ObterClienteDetalheQuery, ClienteDetalheResult?>
 {
     public async ValueTask<ClienteDetalheResult?> Handle(ObterClienteDetalheQuery query, CancellationToken cancellationToken)
     {
         // Exige empresa selecionada (cliente/vendas localizados pelo filtro global do tenant).
         _ = tenant.EmpresaIdRequerida("obter detalhe do cliente");
+
+        // Empréstimos de vasilhame são do módulo Vasilhames (Prata+): no plano Grátis o detalhe
+        // abre sem a lista de empréstimos, em vez de esconder o cliente inteiro.
+        await assinatura.ObterAsync(cancellationToken);
+        var mostrarEmprestimos = assinatura.PermiteModulo(ModuloPlano.Vasilhames);
+        // Recompra é do módulo Recorrência (Prata+): sem ele a lista vem vazia (e nem é consultada).
+        var mostrarRecompras = assinatura.PermiteModulo(ModuloPlano.Recorrencia);
 
         var cliente = await db.Clientes.FindAsync([query.ClienteId], cancellationToken);
         if (cliente is null)
@@ -25,9 +38,11 @@ public sealed class ObterClienteDetalheQueryHandler(AppDbContext db, ITenantCont
 
         // Reaproveita o agrupamento de empréstimos em aberto do slice de Empréstimos (Task 8).
         var emprestimosHandler = new ObterEmprestimosClienteQueryHandler(db, tenant);
-        var emprestimos = await emprestimosHandler.Handle(
-            new ObterEmprestimosClienteQuery(query.ClienteId),
-            cancellationToken);
+        var emprestimos = mostrarEmprestimos
+            ? await emprestimosHandler.Handle(
+                new ObterEmprestimosClienteQuery(query.ClienteId),
+                cancellationToken)
+            : [];
 
         // Agrega por produto a quantidade total comprada (todas as vendas não excluídas,
         // incluindo itens empréstimo), direto em SQL: a agregação é a única razão de olhar os itens
@@ -47,12 +62,14 @@ public sealed class ObterClienteDetalheQueryHandler(AppDbContext db, ITenantCont
         // próxima compra, calculados em dias de calendário de Brasília (mesma regra do dashboard).
         var agora = (timeProvider ?? TimeProvider.System).GetUtcNow().UtcDateTime;
         var hojeBrasilia = BrasilTimeZone.ParaBrasilia(agora).Date;
-        var recompras = await db.RecorrenciasCompra
-            .Where(r => r.ClienteId == query.ClienteId
-                && r.IntervaloMedioDias > 0
-                && r.Produto != null && r.Produto.AvisarRecompra)
-            .Include(r => r.Produto)
-            .ToListAsync(cancellationToken);
+        var recompras = mostrarRecompras
+            ? await db.RecorrenciasCompra
+                .Where(r => r.ClienteId == query.ClienteId
+                    && r.IntervaloMedioDias > 0
+                    && r.Produto != null && r.Produto.AvisarRecompra)
+                .Include(r => r.Produto)
+                .ToListAsync(cancellationToken)
+            : [];
 
         var recomprasCliente = recompras
             .Where(r => r.Produto is not null)
@@ -82,6 +99,10 @@ public sealed class ObterClienteDetalheQueryHandler(AppDbContext db, ITenantCont
             cliente.Ativo,
             emprestimos,
             produtosComprados,
-            recomprasCliente);
+            recomprasCliente)
+        {
+            PermiteVasilhames = mostrarEmprestimos,
+            PermiteRecorrencia = mostrarRecompras,
+        };
     }
 }

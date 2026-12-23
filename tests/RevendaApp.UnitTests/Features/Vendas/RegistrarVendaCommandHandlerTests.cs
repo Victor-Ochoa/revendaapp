@@ -66,7 +66,7 @@ public class RegistrarVendaCommandHandlerTests
     public async Task Handle_DeveCriarClienteNovo_QuandoClienteIdNaoInformado()
     {
         var (db, produto) = await CriarProdutoAsync();
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
 
         var result = await handler.Handle(
             ComandoNovoCliente(produto.Id), CancellationToken.None);
@@ -84,7 +84,7 @@ public class RegistrarVendaCommandHandlerTests
         var (db, produto) = await CriarProdutoAsync();
         var clienteId = await CriarClienteAsync(db);
 
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
         var result = await handler.Handle(
             ComandoClienteExistente(clienteId, produto.Id), CancellationToken.None);
 
@@ -96,7 +96,7 @@ public class RegistrarVendaCommandHandlerTests
     public async Task Handle_DeveBaixarEstoqueECriarMovimentacaoDeSaida()
     {
         var (db, produto) = await CriarProdutoAsync(estoque: 20);
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
 
         await handler.Handle(
             ComandoNovoCliente(produto.Id, quantidade: 5), CancellationToken.None);
@@ -114,7 +114,7 @@ public class RegistrarVendaCommandHandlerTests
     {
         // Botijão: venda 100, custo 60 -> lucro bruto 40/unidade.
         var (db, produto) = await CriarProdutoAsync();
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
 
         var result = await handler.Handle(
             ComandoNovoCliente(produto.Id, quantidade: 3), CancellationToken.None);
@@ -127,7 +127,7 @@ public class RegistrarVendaCommandHandlerTests
     public async Task Handle_DeveAplicarDescontoReduzindoValorTotalELucro()
     {
         var (db, produto) = await CriarProdutoAsync();
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
 
         var result = await handler.Handle(
             ComandoNovoCliente(produto.Id, desconto: 20m, quantidade: 2), CancellationToken.None);
@@ -140,7 +140,7 @@ public class RegistrarVendaCommandHandlerTests
     public async Task Handle_DeveUsarPrecoGasDoPovo_QuandoFormaPagamentoForGasDoPovo()
     {
         var (db, produto) = await CriarProdutoAsync();
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
 
         var result = await handler.Handle(
             ComandoNovoCliente(produto.Id, forma: FormaPagamento.GasDoPovo, quantidade: 1), CancellationToken.None);
@@ -154,7 +154,7 @@ public class RegistrarVendaCommandHandlerTests
         var (db, produto) = await CriarProdutoAsync();
         var clienteId = await CriarClienteAsync(db);
 
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
         await handler.Handle(
             ComandoClienteExistente(clienteId, produto.Id, forma: FormaPagamento.Fiado), CancellationToken.None);
 
@@ -173,7 +173,7 @@ public class RegistrarVendaCommandHandlerTests
         var (db, produto) = await CriarProdutoAsync();
         var clienteId = await CriarClienteAsync(db);
 
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
         await handler.Handle(
             ComandoClienteExistente(clienteId, produto.Id, forma: forma), CancellationToken.None);
 
@@ -193,7 +193,7 @@ public class RegistrarVendaCommandHandlerTests
         var (db, produto) = await CriarProdutoAsync();
         var clienteId = await CriarClienteAsync(db);
 
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
         var result = await handler.Handle(
             ComandoClienteExistente(clienteId, produto.Id, forma: forma), CancellationToken.None);
 
@@ -209,7 +209,7 @@ public class RegistrarVendaCommandHandlerTests
         var (db, produto) = await CriarProdutoAsync();
         var clienteId = await CriarClienteAsync(db);
 
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
         var result = await handler.Handle(
             ComandoClienteExistente(clienteId, produto.Id, desconto: 20m, quantidade: 2), CancellationToken.None);
 
@@ -224,7 +224,7 @@ public class RegistrarVendaCommandHandlerTests
         var (db, produto) = await CriarProdutoAsync();
         var clienteId = await CriarClienteAsync(db);
 
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
         await handler.Handle(
             ComandoClienteExistente(clienteId, produto.Id, forma: FormaPagamento.Fiado), CancellationToken.None);
 
@@ -235,7 +235,7 @@ public class RegistrarVendaCommandHandlerTests
     public async Task Handle_ComValorEntrega_DeveIncluirNoValorTotalEResultado()
     {
         var (db, produto) = await CriarProdutoAsync();
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
 
         var result = await handler.Handle(
             ComandoNovoCliente(produto.Id, quantidade: 3, valorEntrega: 15m), CancellationToken.None);
@@ -250,7 +250,7 @@ public class RegistrarVendaCommandHandlerTests
         var (db, produto) = await CriarProdutoAsync();
         var clienteId = await CriarClienteAsync(db);
 
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
         await handler.Handle(
             ComandoClienteExistente(clienteId, produto.Id, forma: FormaPagamento.Fiado, quantidade: 2, valorEntrega: 10m),
             CancellationToken.None);
@@ -265,7 +265,7 @@ public class RegistrarVendaCommandHandlerTests
         var (db, produto) = await CriarProdutoAsync();
         var clienteId = await CriarClienteAsync(db);
 
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
         var result = await handler.Handle(
             ComandoClienteExistente(clienteId, produto.Id, forma: FormaPagamento.Pix, valorEntrega: 5m),
             CancellationToken.None);
@@ -279,7 +279,7 @@ public class RegistrarVendaCommandHandlerTests
     public async Task Handle_ComValorEntrega_NaoAlteraLucroTotal()
     {
         var (db, produto) = await CriarProdutoAsync();
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
 
         var result = await handler.Handle(
             ComandoNovoCliente(produto.Id, quantidade: 1, valorEntrega: 20m), CancellationToken.None);
@@ -295,7 +295,7 @@ public class RegistrarVendaCommandHandlerTests
         produto.Desativar();
         await db.SaveChangesAsync();
 
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
 
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await handler.Handle(
@@ -306,7 +306,7 @@ public class RegistrarVendaCommandHandlerTests
     public async Task Handle_DeveLancarExcecao_QuandoClienteNaoExiste()
     {
         var (db, produto) = await CriarProdutoAsync();
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
 
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await handler.Handle(
@@ -317,7 +317,7 @@ public class RegistrarVendaCommandHandlerTests
     public async Task Handle_DeveAgregarItensDoMesmoProdutoEmUmaLinhaNoHistorico()
     {
         var (db, produto) = await CriarProdutoAsync(estoque: 20);
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
 
         // Dois itens do mesmo produto (2 + 1) -> uma única linha no histórico (soma 3),
         // mas a MovimentacaoEstoque mantém uma linha por item (2 movimentações).
@@ -343,7 +343,7 @@ public class RegistrarVendaCommandHandlerTests
         db.Produtos.Add(produto2);
         await db.SaveChangesAsync();
 
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
 
         // Nova venda com 2 produtos diferentes.
         var clienteId = await CriarClienteAsync(db);
@@ -362,7 +362,7 @@ public class RegistrarVendaCommandHandlerTests
     public async Task Handle_DeveUsarSingular_QuandoVendeUmProduto()
     {
         var (db, produto) = await CriarProdutoAsync(estoque: 20);
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
 
         await handler.Handle(
             ComandoNovoCliente(produto.Id, quantidade: 1), CancellationToken.None);
@@ -379,7 +379,7 @@ public class RegistrarVendaCommandHandlerTests
         db.Users.Add(user);
         await db.SaveChangesAsync();
 
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new FakeAuthenticationStateProvider("maria@teste.com"));
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano(), new FakeAuthenticationStateProvider("maria@teste.com"));
 
         var result = await handler.Handle(
             ComandoNovoCliente(produto.Id, quantidade: 1), CancellationToken.None);
@@ -393,7 +393,7 @@ public class RegistrarVendaCommandHandlerTests
     public async Task Handle_DeveDeixarVendedorNulo_QuandoDeslogado()
     {
         var (db, produto) = await CriarProdutoAsync(estoque: 20);
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
 
         var result = await handler.Handle(
             ComandoNovoCliente(produto.Id, quantidade: 1), CancellationToken.None);
@@ -410,7 +410,7 @@ public class RegistrarVendaCommandHandlerTests
     {
         var (db, produto) = await CriarProdutoAsync();
         var clienteId = await CriarClienteAsync(db);
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
 
         // Restaurante A: gás a 90 (padrão 100) -> preço personalizado.
         var result = await handler.Handle(
@@ -436,7 +436,7 @@ public class RegistrarVendaCommandHandlerTests
         var clienteId = await CriarClienteAsync(db);
         db.PrecosPersonalizadosClientes.Add(new PrecoPersonalizadoCliente(clienteId, produto.Id, 90m));
         await db.SaveChangesAsync();
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
 
         // Nova negociação: 85.
         await handler.Handle(
@@ -456,7 +456,7 @@ public class RegistrarVendaCommandHandlerTests
         var clienteId = await CriarClienteAsync(db);
         db.PrecosPersonalizadosClientes.Add(new PrecoPersonalizadoCliente(clienteId, produto.Id, 90m));
         await db.SaveChangesAsync();
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
 
         // Operador devolveu ao preço padrão (100) -> remove o acordo.
         await handler.Handle(
@@ -472,7 +472,7 @@ public class RegistrarVendaCommandHandlerTests
     {
         var (db, produto) = await CriarProdutoAsync();
         var clienteId = await CriarClienteAsync(db);
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
 
         // Sem PrecoUnitario: comportamento atual, usa o preço padrão e não cria acordo.
         var result = await handler.Handle(
@@ -489,7 +489,7 @@ public class RegistrarVendaCommandHandlerTests
     {
         var (db, produto) = await CriarProdutoAsync();
         var clienteId = await CriarClienteAsync(db);
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
 
         // Forma Gás do Povo: o preço personalizado NÃO se aplica (usa PrecoGasDoPovo 80).
         var result = await handler.Handle(
@@ -507,7 +507,7 @@ public class RegistrarVendaCommandHandlerTests
     public async Task Handle_ItemTroca_DeveBaixarEstoque_E_DevolverVazioAoDisponivel_QuandoProdutoControlaVasilhame()
     {
         var (db, produto) = await CriarProdutoComVasilhameAsync(estoque: 20, vasilhames: 10);
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
 
         // Troca (EhEmprestimo default false): entrega o cheio e o vazio volta ao depósito.
         await handler.Handle(
@@ -528,7 +528,7 @@ public class RegistrarVendaCommandHandlerTests
         // (a compra ainda não foi feita). Na troca o cliente devolve o vazio NO ATO — não precisa
         // existir disponível antes. A venda deve prosseguir e o vazio entrar no depósito.
         var (db, produto) = await CriarProdutoComVasilhameAsync(estoque: 40, vasilhames: 0);
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
 
         await handler.Handle(
             ComandoNovoCliente(produto.Id, quantidade: 5),
@@ -546,7 +546,7 @@ public class RegistrarVendaCommandHandlerTests
         var (db, produto) = await CriarProdutoComVasilhameAsync(estoque: 20, vasilhames: 10);
         var clienteId = await CriarClienteAsync(db);
         var antes = DateTime.UtcNow.AddSeconds(-10);
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
 
         var result = await handler.Handle(
             new RegistrarVendaCommand(clienteId, null, null, null, FormaPagamento.Dinheiro, 0m,
@@ -583,7 +583,7 @@ public class RegistrarVendaCommandHandlerTests
         await CriarEmprestimoAbertoAsync(db, clienteId, produto.Id, 5);
         await db.SaveChangesAsync();
 
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
 
         // Empréstimo de 4 com Estoque 2: o déficit (2) é coberto pelos 5 já emprestados ao cliente.
         var result = await handler.Handle(
@@ -604,7 +604,7 @@ public class RegistrarVendaCommandHandlerTests
         // Na troca o cliente devolve o vazio NO ATO — não precisa existir no depósito antes.
         // Mesmo com menos vazios que a quantidade, a venda prossegue e o vazio recebido entra.
         var (db, produto) = await CriarProdutoComVasilhameAsync(estoque: 20, vasilhames: 2);
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
 
         await handler.Handle(
             ComandoNovoCliente(produto.Id, quantidade: 3),
@@ -620,7 +620,7 @@ public class RegistrarVendaCommandHandlerTests
     public async Task Handle_ItemEmprestimo_QuandoProdutoNaoControlaVasilhame_TrataComoTrocaSemCriarEmprestimo()
     {
         var (db, produto) = await CriarProdutoAsync(estoque: 20); // sem controle de vasilhame
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
 
         // Empréstimo indevido (o Validator impede em fluxo real): defensivamente age como troca.
         await handler.Handle(
@@ -645,7 +645,7 @@ public class RegistrarVendaCommandHandlerTests
         db.Produtos.Add(produto);
         await db.SaveChangesAsync();
 
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
         await handler.Handle(new RegistrarVendaCommand(
             cliente.Id, null, null, null, FormaPagamento.Dinheiro, 0m,
             [new ItemVendaInput(produto.Id, 2)]), CancellationToken.None);
@@ -668,7 +668,7 @@ public class RegistrarVendaCommandHandlerTests
         db.Produtos.Add(produto);
         await db.SaveChangesAsync();
 
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
         await handler.Handle(new RegistrarVendaCommand(
             cliente.Id, null, null, null, FormaPagamento.Dinheiro, 0m,
             [new ItemVendaInput(produto.Id, 2)]), CancellationToken.None);
@@ -685,7 +685,7 @@ public class RegistrarVendaCommandHandlerTests
         var funcionario = new Funcionario("Ana", "Atendente");
         db.Funcionarios.Add(funcionario);
         await db.SaveChangesAsync();
-        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var handler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
 
         var result = await handler.Handle(
             new RegistrarVendaCommand(clienteId, null, null, null, FormaPagamento.Dinheiro, 0m,

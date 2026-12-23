@@ -32,6 +32,7 @@ public class FiltrosGlobaisTests
         "ApplicationUser",
         "DataProtectionKey",
         "Empresa",
+        "FaturaAssinatura",
         "IdentityRoleClaim`1",
         "IdentityUserClaim`1",
         "IdentityUserLogin`1",

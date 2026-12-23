@@ -4,6 +4,8 @@
 @using Mediator
 @using RevendaApp.Domain.Enums
 @using RevendaApp.Web.Common
+@using RevendaApp.Web.Components
+@using RevendaApp.Web.Features.Assinatura
 @using RevendaApp.Web.Features.Despesas.Funcionarios
 @using RevendaApp.Web.Features.Despesas.TiposDespesa
 @using RevendaApp.Web.Features.Despesas.Veiculos
@@ -13,6 +15,17 @@
 @inject ISender Sender
 
 <PageTitle>Despesas</PageTitle>
+
+@if (_moduloLiberado == false)
+{
+    <AvisoPlano Modulo="ModuloPlano.Despesas" />
+}
+else if (_moduloLiberado is null)
+{
+    <MudProgressCircular Indeterminate="true" />
+}
+else
+{
 
 <MudText Typo="Typo.h4" Class="mb-4">Despesas</MudText>
 
@@ -188,6 +201,7 @@ else
         </MudTable>
     </MudPaper>
 }
+}
 
 @code {
     // "Hoje" é o dia civil de Brasília — não o do servidor (que em container UTC já é amanhã
@@ -211,8 +225,19 @@ else
 
     private RelatorioDespesasResult? _resultado;
 
+    /// <summary>null = ainda não sabemos; false = plano não libera Despesas (não envia as queries).</summary>
+    private bool? _moduloLiberado;
+
     protected override async Task OnInitializedAsync()
     {
+        // Despesas é módulo Ouro: sem ele as queries gated lançariam e derrubariam a página.
+        var assinatura = await Sender.Send(new ObterMinhaAssinaturaQuery());
+        _moduloLiberado = assinatura.PermiteModulo(ModuloPlano.Despesas);
+        if (!_moduloLiberado.Value)
+        {
+            return;
+        }
+
         var hoje = HojeBrasilia();
         _de = new DateTime(hoje.Year, hoje.Month, 1);
         _ate = hoje;

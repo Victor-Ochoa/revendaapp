@@ -1,12 +1,16 @@
 using Mediator;
 
 using RevendaApp.Domain.Enums;
+using RevendaApp.Web.Common.Planos;
 using RevendaApp.Web.Common.Relatorios;
 
 namespace RevendaApp.Web.Features.Relatorios.Fiado;
 
 /// <summary>Saldo a receber por cliente, faixas de atraso e recebimentos do mês.</summary>
-public sealed record ObterRelatorioFiadoQuery(PeriodoMes Periodo) : IQuery<RelatorioFiadoResult>;
+public sealed record ObterRelatorioFiadoQuery(PeriodoMes Periodo) : IQuery<RelatorioFiadoResult>, IExigeModuloPlano
+{
+    public ModuloPlano Modulo => ModuloPlano.Fiado;
+}
 
 public sealed record RelatorioFiadoResult(
     PeriodoMes Periodo,

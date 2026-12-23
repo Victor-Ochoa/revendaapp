@@ -42,6 +42,10 @@ public class ConfiguracoesAbasTests
         ctx.Services.AddSingleton<ITenantContext>(
             new FakeTenantContext(TenantTeste.EmpresaId, nomeEmpresa: "Empresa Teste"));
         ctx.Services.AddSingleton<IdentidadeEmpresaService>();
+        ctx.Services.AddSingleton<Microsoft.Extensions.Configuration.IConfiguration>(
+            new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
+        ctx.Services.AddSingleton<RevendaApp.Web.Common.Planos.IAssinaturaContext>(
+            new RevendaApp.UnitTests.TestHelpers.AssinaturaContextFakePlano());
         ctx.Services.AddSingleton(new VendasAtualizadasNotifier());
         var sender = new SenderDeConfiguracoes();
         ctx.Services.AddSingleton<ISender>(sender);

@@ -102,7 +102,13 @@ else
 
                 <MudText Typo="Typo.h6" Class="mb-4 mt-6">Próxima recompra</MudText>
 
-                @if (_cliente.Recompras.Count == 0)
+                @if (!_cliente.PermiteRecorrencia)
+                {
+                    <MudAlert Severity="MudBlazor.Severity.Info" Variant="Variant.Outlined" Dense="true">
+                        O aviso de recompra está disponível a partir do plano Prata.
+                    </MudAlert>
+                }
+                else if (_cliente.Recompras.Count == 0)
                 {
                     <MudText>Nenhum produto com aviso de recompra.</MudText>
                 }
@@ -177,21 +183,27 @@ else
                 <div class="d-flex align-center mb-4">
                     <MudText Typo="Typo.h6" Class="mb-0">Vasilhames emprestados</MudText>
                     <MudSpacer />
-                    <MudTooltip Text="Apenas administradores" Disabled="_ehAdministrador">
+                    <MudTooltip Text="@MotivoBloqueioEmprestimo" Disabled="@(_ehAdministrador && _cliente.PermiteVasilhames)">
                         <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Outbox"
-                                   OnClick="AbrirRegistrarEmprestimoAsync" Disabled="!_ehAdministrador" Class="mr-2">
+                                   OnClick="AbrirRegistrarEmprestimoAsync" Disabled="@(!_ehAdministrador || !_cliente.PermiteVasilhames)" Class="mr-2">
                             Registrar empréstimo
                         </MudButton>
                     </MudTooltip>
-                    <MudTooltip Text="@(ClienteTemEmprestimo ? "Apenas administradores" : "Cliente sem empréstimo em aberto")" Disabled="_ehAdministrador && ClienteTemEmprestimo">
+                    <MudTooltip Text="@MotivoBloqueioDevolucao" Disabled="@(_ehAdministrador && _cliente.PermiteVasilhames && ClienteTemEmprestimo)">
                         <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Inbox"
-                                   OnClick="AbrirRegistrarDevolucaoAsync" Disabled="!_ehAdministrador || !ClienteTemEmprestimo">
+                                   OnClick="AbrirRegistrarDevolucaoAsync" Disabled="@(!_ehAdministrador || !_cliente.PermiteVasilhames || !ClienteTemEmprestimo)">
                             Registrar devolução
                         </MudButton>
                     </MudTooltip>
                 </div>
 
-                @if (_cliente.Emprestimos.Count == 0)
+                @if (!_cliente.PermiteVasilhames)
+                {
+                    <MudAlert Severity="MudBlazor.Severity.Info" Variant="Variant.Outlined" Dense="true">
+                        O controle de vasilhames está disponível a partir do plano Prata.
+                    </MudAlert>
+                }
+                else if (_cliente.Emprestimos.Count == 0)
                 {
                     <MudText>Nenhum vasilhame emprestado no momento.</MudText>
                 }
@@ -263,6 +275,20 @@ else
     private MudTable<PagamentoHistoricoItem> _tabelaPagamentos = default!;
     private bool _carregando = true;
     private bool _ehAdministrador;
+
+    /// <summary>Motivo do bloqueio do botão de empréstimo: plano ou permissão (admin), nessa ordem.</summary>
+    private string MotivoBloqueioEmprestimo =>
+        _cliente?.PermiteVasilhames != true
+            ? "Disponível a partir do plano Prata"
+            : "Apenas administradores";
+
+    /// <summary>Motivo do bloqueio do botão de devolução, com o caso "cliente sem empréstimo".</summary>
+    private string MotivoBloqueioDevolucao =>
+        _cliente?.PermiteVasilhames != true
+            ? "Disponível a partir do plano Prata"
+            : !ClienteTemEmprestimo
+                ? "Cliente sem empréstimo em aberto"
+                : "Apenas administradores";
     private string _nome = "";
     private string _telefone = "";
     private string _endereco = "";

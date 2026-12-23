@@ -169,7 +169,7 @@ public class TenancyIsolationTests(DatabaseFixture fixture) : IClassFixture<Data
 
         using (var dbA = fixture.CreateDbContext(_empresaA))
         {
-            await new RegistrarVendaCommandHandler(dbA, new FakeTenantContext(_empresaA))
+            await new RegistrarVendaCommandHandler(dbA, new FakeTenantContext(_empresaA), new AssinaturaLiberadaFake())
                 .Handle(new RegistrarVendaCommand(null, "Maria Souza", "11988887777", "Rua A, 1",
                     FormaPagamento.Dinheiro, 0m, [new ItemVendaInput(produtoAId, 3)]),
                     CancellationToken.None);

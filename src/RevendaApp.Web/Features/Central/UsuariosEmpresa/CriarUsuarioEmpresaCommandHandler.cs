@@ -9,6 +9,7 @@ using RevendaApp.Infrastructure;
 using RevendaApp.Infrastructure.Identity;
 using RevendaApp.Infrastructure.Tenancy;
 using RevendaApp.Web.Common;
+using RevendaApp.Web.Common.Planos;
 using RevendaApp.Web.Features.Usuarios.Cadastrar;
 
 namespace RevendaApp.Web.Features.Central.UsuariosEmpresa;
@@ -57,10 +58,19 @@ public sealed class CriarUsuarioEmpresaCommandHandler(
 
         // A empresa alvo precisa existir: sem essa checagem, a FK Restrict estouraria com um erro
         // técnico em vez de uma mensagem de negócio.
-        var empresaExiste = await db.Set<Empresa>().AnyAsync(e => e.Id == command.EmpresaId, cancellationToken);
-        if (!empresaExiste)
+        var empresa = await db.Set<Empresa>()
+            .AsNoTracking()
+            .FirstOrDefaultAsync(e => e.Id == command.EmpresaId, cancellationToken);
+        if (empresa is null)
         {
             return CriarUsuarioEmpresaResult.Falha("Empresa não encontrada.");
+        }
+
+        // Limite de usuários do plano DA EMPRESA ALVO (não do tenant — o super admin não tem plano).
+        var ativos = await usuarioWriter.ContarUsuariosAtivosAsync(command.EmpresaId, cancellationToken);
+        if (LimiteUsuariosPlano.Avaliar(empresa.Plano, ativos) is { } limite)
+        {
+            return CriarUsuarioEmpresaResult.Falha(limite);
         }
 
         if (await usuarioWriter.EmailJaUsadoAsync(command.Email, cancellationToken))

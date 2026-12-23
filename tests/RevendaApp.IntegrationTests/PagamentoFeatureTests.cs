@@ -34,7 +34,7 @@ public class PagamentoFeatureTests(DatabaseFixture fixture) : IClassFixture<Data
                 .Handle(new RegistrarMovimentacaoEstoqueCommand(produtoId, TipoMovimentacaoEstoque.Entrada, 20, "Estoque inicial"), CancellationToken.None);
 
             // Venda fiado de 2 itens (200 total).
-            var vendaResult = await new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto()).Handle(
+            var vendaResult = await new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto(), new AssinaturaLiberadaFake()).Handle(
                 new RegistrarVendaCommand(null, "João Silva", "11999998888", "Rua B, 2", FormaPagamento.Fiado, 0m,
                     [new ItemVendaInput(produtoId, 2)]),
                 CancellationToken.None);
@@ -42,7 +42,7 @@ public class PagamentoFeatureTests(DatabaseFixture fixture) : IClassFixture<Data
             Assert.Equal(200m, vendaResult.ValorTotal);
 
             // Antes do pagamento, o lucro não é reconhecido (fiado em aberto).
-            var dashboardAntes = await new ObterDashboardQueryHandler(db, TenantIntegracao.Contexto(), TimeProvider.System)
+            var dashboardAntes = await new ObterDashboardQueryHandler(db, TenantIntegracao.Contexto(), TimeProvider.System, new AssinaturaLiberadaFake())
                 .Handle(new ObterDashboardQuery(PeriodoDashboard.Hoje), CancellationToken.None);
             Assert.Equal(200m, dashboardAntes.VendasTotal);
             Assert.Equal(0m, dashboardAntes.LucroTotal);
@@ -69,7 +69,7 @@ public class PagamentoFeatureTests(DatabaseFixture fixture) : IClassFixture<Data
             var cliente = Assert.Single(clientes);
             Assert.Equal(0m, cliente.SaldoDevedor);
 
-            var dashboardDepois = await new ObterDashboardQueryHandler(db, TenantIntegracao.Contexto(), TimeProvider.System)
+            var dashboardDepois = await new ObterDashboardQueryHandler(db, TenantIntegracao.Contexto(), TimeProvider.System, new AssinaturaLiberadaFake())
                 .Handle(new ObterDashboardQuery(PeriodoDashboard.Hoje), CancellationToken.None);
             Assert.Equal(200m, dashboardDepois.VendasTotal);
             // Lucro da venda fiado quitada (2 x 40 = 80m) agora é reconhecido.
@@ -89,7 +89,7 @@ public class PagamentoFeatureTests(DatabaseFixture fixture) : IClassFixture<Data
             await new RegistrarMovimentacaoEstoqueCommandHandler(db, TenantIntegracao.Contexto())
                 .Handle(new RegistrarMovimentacaoEstoqueCommand(produtoId, TipoMovimentacaoEstoque.Entrada, 20, "Estoque inicial"), CancellationToken.None);
 
-            var vendaResult = await new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto()).Handle(
+            var vendaResult = await new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto(), new AssinaturaLiberadaFake()).Handle(
                 new RegistrarVendaCommand(null, "João Silva", "11999998888", "Rua B, 2", FormaPagamento.Fiado, 0m,
                     [new ItemVendaInput(produtoId, 2)], ValorEntrega: 10m),
                 CancellationToken.None);
@@ -97,7 +97,7 @@ public class PagamentoFeatureTests(DatabaseFixture fixture) : IClassFixture<Data
             Assert.Equal(210m, vendaResult.ValorTotal); // 200 + 10
 
             // Antes do pagamento, o saldo inclui a entrega e o lucro não é reconhecido.
-            var dashboardAntes = await new ObterDashboardQueryHandler(db, TenantIntegracao.Contexto(), TimeProvider.System)
+            var dashboardAntes = await new ObterDashboardQueryHandler(db, TenantIntegracao.Contexto(), TimeProvider.System, new AssinaturaLiberadaFake())
                 .Handle(new ObterDashboardQuery(PeriodoDashboard.Hoje), CancellationToken.None);
             Assert.Equal(210m, dashboardAntes.VendasTotal);
             Assert.Equal(0m, dashboardAntes.LucroTotal);
@@ -120,7 +120,7 @@ public class PagamentoFeatureTests(DatabaseFixture fixture) : IClassFixture<Data
         // Saldo zerado, venda quitada e lucro reconhecido (itens 2x40 = 80; a entrega não é lucro).
         using (var db = fixture.CreateDbContext())
         {
-            var dashboardDepois = await new ObterDashboardQueryHandler(db, TenantIntegracao.Contexto(), TimeProvider.System)
+            var dashboardDepois = await new ObterDashboardQueryHandler(db, TenantIntegracao.Contexto(), TimeProvider.System, new AssinaturaLiberadaFake())
                 .Handle(new ObterDashboardQuery(PeriodoDashboard.Hoje), CancellationToken.None);
             Assert.Equal(210m, dashboardDepois.VendasTotal);
             Assert.Equal(80m, dashboardDepois.LucroTotal);

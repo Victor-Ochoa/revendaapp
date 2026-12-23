@@ -25,6 +25,8 @@ public class RelatoriosHomeTests
         ctx.Services.AddSingleton<AppDbContext>(InMemoryDbContextFactory.Create());
         ctx.Services.AddSingleton<ITenantContext>(new FakeTenantContext(TenantTeste.EmpresaId, nomeEmpresa: "Empresa Teste"));
         ctx.Services.AddSingleton<IdentidadeEmpresaService>();
+        ctx.Services.AddSingleton<RevendaApp.Web.Common.Planos.IAssinaturaContext>(
+            new RevendaApp.UnitTests.TestHelpers.AssinaturaContextFakePlano());
 
         var cut = ctx.Render<RelatoriosHome>();
 

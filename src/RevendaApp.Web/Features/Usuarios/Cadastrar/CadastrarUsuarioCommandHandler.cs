@@ -2,13 +2,15 @@ using Mediator;
 
 using RevendaApp.Infrastructure.Tenancy;
 using RevendaApp.Web.Common.Authorization;
+using RevendaApp.Web.Common.Planos;
 
 namespace RevendaApp.Web.Features.Usuarios.Cadastrar;
 
 public sealed class CadastrarUsuarioCommandHandler(
     IUsuarioAutenticado usuarioAutenticado,
     IUsuarioWriter usuarioWriter,
-    ITenantContext tenant)
+    ITenantContext tenant,
+    IAssinaturaContext assinatura)
     : ICommandHandler<CadastrarUsuarioCommand, CadastrarUsuarioResult>
 {
     public async ValueTask<CadastrarUsuarioResult> Handle(CadastrarUsuarioCommand command, CancellationToken cancellationToken)
@@ -22,6 +24,15 @@ public sealed class CadastrarUsuarioCommandHandler(
         // Somente administradores podem cadastrar usuários. A UI desabilita o botão; o servidor
         // é o limite real.
         await usuarioAutenticado.RequerAdminAsync(cancellationToken);
+
+        // Limite de usuários do plano: conta os ativos da empresa (o Identity não é filtrado pelo
+        // tenant, por isso a contagem recebe o empresaId explícito).
+        await assinatura.ObterAsync(cancellationToken);
+        var ativos = await usuarioWriter.ContarUsuariosAtivosAsync(empresaId, cancellationToken);
+        if (LimiteUsuariosPlano.Avaliar(assinatura.Plano, ativos) is { } limite)
+        {
+            return CadastrarUsuarioResult.Falha(limite);
+        }
 
         if (await usuarioWriter.EmailJaUsadoAsync(command.Email, cancellationToken))
         {

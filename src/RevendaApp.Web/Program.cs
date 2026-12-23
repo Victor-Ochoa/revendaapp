@@ -19,6 +19,7 @@ using RevendaApp.Infrastructure.Tenancy;
 using RevendaApp.Web.Common;
 using RevendaApp.Web.Common.Authorization;
 using RevendaApp.Web.Common.Behaviors;
+using RevendaApp.Web.Common.Planos;
 using RevendaApp.Web.Common.Tenancy;
 using RevendaApp.Web.Components;
 using RevendaApp.Web.Features.Auth;
@@ -163,6 +164,10 @@ builder.Services.AddCascadingAuthenticationState();
 
 builder.Services.AddScoped<IPasswordSignIn, IdentityPasswordSignIn>();
 builder.Services.AddScoped<IUsuarioAutenticado, UsuarioAutenticado>();
+
+// Regras comerciais da assinatura: o AssinaturaContext memoiza a empresa do tenant por escopo e é
+// consultado pelo AssinaturaBehavior (pipeline do Mediator) e pela UI (plano/aviso).
+builder.Services.AddScoped<IAssinaturaContext, AssinaturaContext>();
 builder.Services.AddScoped<IPrincipalDoUsuario, PrincipalDoUsuario>();
 builder.Services.AddScoped<IUsuarioWriter, IdentityUsuarioWriter>();
 builder.Services.AddScoped<VendasAtualizadasNotifier>();

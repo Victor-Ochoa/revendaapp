@@ -96,6 +96,8 @@ public class ClienteDetalheComprasTests
         ctx.Services.AddSingleton<AppDbContext>(InMemoryDbContextFactory.Create());
         ctx.Services.AddSingleton<ITenantContext>(new FakeTenantContext(TenantTeste.EmpresaId));
         ctx.Services.AddSingleton<IdentidadeEmpresaService>();
+        ctx.Services.AddSingleton<RevendaApp.Web.Common.Planos.IAssinaturaContext>(
+            new RevendaApp.UnitTests.TestHelpers.AssinaturaContextFakePlano());
         ctx.Services.AddSingleton<IUsuarioAutenticado>(new UsuarioFake());
 
         var sender = new SenderDeDetalhe();

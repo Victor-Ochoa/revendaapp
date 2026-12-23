@@ -118,6 +118,8 @@ public class ConfigEmpresaCorTests
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.Services.AddMudServices();
         ctx.Services.AddSingleton<AntiforgeryStateProvider, AntiforgerySemToken>();
+        ctx.Services.AddSingleton<Microsoft.Extensions.Configuration.IConfiguration>(
+            new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
         var sender = new SenderQueCapturaConfigEmpresa();
         ctx.Services.AddSingleton<ISender>(sender);
 
@@ -156,6 +158,8 @@ public class ConfigEmpresaCorTests
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.Services.AddMudServices();
         ctx.Services.AddSingleton<AntiforgeryStateProvider, AntiforgerySemToken>();
+        ctx.Services.AddSingleton<Microsoft.Extensions.Configuration.IConfiguration>(
+            new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
         var sender = new SenderQueCapturaConfigEmpresa();
         ctx.Services.AddSingleton<ISender>(sender);
 
@@ -191,6 +195,8 @@ public class ConfigEmpresaCorTests
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.Services.AddMudServices();
         ctx.Services.AddSingleton<AntiforgeryStateProvider, AntiforgerySemToken>();
+        ctx.Services.AddSingleton<Microsoft.Extensions.Configuration.IConfiguration>(
+            new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
         var sender = new SenderQueCapturaConfigEmpresa(corGravada!);
         ctx.Services.AddSingleton<ISender>(sender);
 
@@ -279,6 +285,8 @@ public class ConfigEmpresaCorTests
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.Services.AddMudServices();
         ctx.Services.AddSingleton<AntiforgeryStateProvider, AntiforgerySemToken>();
+        ctx.Services.AddSingleton<Microsoft.Extensions.Configuration.IConfiguration>(
+            new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
         var sender = new SenderQueCapturaConfigEmpresa();
         ctx.Services.AddSingleton<ISender>(sender);
 

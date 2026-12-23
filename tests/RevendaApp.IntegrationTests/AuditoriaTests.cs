@@ -10,6 +10,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 using RevendaApp.Domain.Entities;
+using RevendaApp.Domain.Enums;
 using RevendaApp.Infrastructure;
 using RevendaApp.Infrastructure.Identity;
 using RevendaApp.Infrastructure.Tenancy;
@@ -775,6 +776,15 @@ public class AuditoriaTests(DatabaseFixture fixture) : IClassFixture<DatabaseFix
             ComandoCriarEmpresa(nome, SlugUnico("empresa"), EmailUnico("admin")), CancellationToken.None);
 
         Assert.True(resultado.Sucesso, resultado.Erro);
+
+        // A empresa nasce Grátis (limite de 1 usuário ativo) e o admin criado junto ocupa a vaga.
+        // Os testes desta classe exercitam a auditoria, não o limite do plano — promove a empresa a
+        // Ouro isenta. Sem `using`: é o AppDbContext scoped do escopo de serviços.
+        var db = servicos.Db;
+        var empresa = await db.Set<Empresa>().SingleAsync(e => e.Id == resultado.EmpresaId!.Value);
+        empresa.DefinirAssinatura(PlanoAssinatura.Ouro, isento: true);
+        await db.SaveChangesAsync();
+
         return resultado.EmpresaId!.Value;
     }
 
@@ -899,6 +909,9 @@ public class AuditoriaTests(DatabaseFixture fixture) : IClassFixture<DatabaseFix
             string.Equals(email, emailQueFalha, StringComparison.OrdinalIgnoreCase)
                 ? Task.FromResult(false)
                 : interno.EmailJaUsadoAsync(email, cancellationToken);
+
+        public Task<int> ContarUsuariosAtivosAsync(Guid empresaId, CancellationToken cancellationToken = default) =>
+            interno.ContarUsuariosAtivosAsync(empresaId, cancellationToken);
 
         public Task<(Guid? UsuarioId, string? Erro)> CriarComRoleAsync(
             string nome, string email, string papel, string senha, Guid? empresaId,

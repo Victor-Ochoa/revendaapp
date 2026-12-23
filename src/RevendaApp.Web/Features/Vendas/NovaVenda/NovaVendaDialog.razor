@@ -1,5 +1,7 @@
+@using RevendaApp.Domain.Assinatura
 @using RevendaApp.Domain.Enums
 @using RevendaApp.Web.Common
+@using RevendaApp.Web.Features.Assinatura
 @using RevendaApp.Web.Features.Despesas.Funcionarios
 @using RevendaApp.Web.Features.Estoque.Listar
 @using RevendaApp.Web.Features.Vendas.NovaVenda
@@ -65,10 +67,14 @@
         </MudSelect>
 
         <MudSelect T="FormaPagamento" @bind-Value="_formaPagamento" @bind-Value:after="OnFormaPagamentoMudou" Label="Forma de pagamento" Variant="Variant.Outlined" Class="mb-4" Disabled="_podeConfigurarVenda == false"
-                   HelperText="Fiado adiciona o valor ao saldo do cliente. Gás do Povo usa o preço subsidiado.">
+                   HelperText="@(_permiteFiado ? "Fiado adiciona o valor ao saldo do cliente. Gás do Povo usa o preço subsidiado." : "Fiado adiciona o valor ao saldo do cliente — disponível a partir do plano Prata.")">
             @foreach (var forma in Enum.GetValues<FormaPagamento>())
             {
-                <MudSelectItem T="FormaPagamento" Value="forma">@RotuloFormaPagamento(forma)</MudSelectItem>
+                @* Fiado é do plano Prata+: visível mas desabilitado no Grátis (o servidor também
+                   recusa). A convenção do projeto é não esconder funcionalidade. *@
+                <MudSelectItem T="FormaPagamento" Value="forma" Disabled="@(forma == FormaPagamento.Fiado && !_permiteFiado)">
+                    @RotuloFormaPagamento(forma)
+                </MudSelectItem>
             }
         </MudSelect>
 
@@ -86,7 +92,8 @@
                 <MudNumericField T="int" @bind-Value="item.Quantidade" Label="Qtd" Variant="Variant.Outlined" Min="1" Style="flex: 1;" Disabled="_podeConfigurarVenda == false" HelperText="Quantidade de unidades" />
                 @if (ProdutoControlaVasilhame(item.ProdutoId))
                 {
-                    <MudSwitch T="bool" @bind-Value="item.EhEmprestimo" Label="É empréstimo" Color="Color.Primary" Style="flex: 1.4;" Disabled="_podeConfigurarVenda == false" />
+                    <MudSwitch T="bool" @bind-Value="item.EhEmprestimo" Label="É empréstimo" Color="Color.Primary" Style="flex: 1.4;"
+                               Disabled="@(_podeConfigurarVenda == false || !_permiteVasilhames)" />
                 }
                 @if (_formaPagamento != FormaPagamento.GasDoPovo)
                 {
@@ -174,6 +181,12 @@
     private string? _errorMessage;
     private bool _salvando;
 
+    /// <summary>O plano libera venda fiado (módulo Fiado, Prata+).</summary>
+    private bool _permiteFiado;
+
+    /// <summary>O plano libera venda com vasilhame emprestado (módulo Vasilhames, Prata+).</summary>
+    private bool _permiteVasilhames;
+
     /// <summary>Máscara de telefone com DDD usada no cadastro rápido de cliente.</summary>
     private const string MascaraTelefone = "(00) 00000-0000";
 
@@ -189,6 +202,13 @@
 
     protected override async Task OnInitializedAsync()
     {
+        // Pelo Sender, não pelo IAssinaturaContext direto: a leitura toca o AppDbContext scoped ao
+        // circuito e só é segura dentro do portão do Mediator (ver SemaforoDoCircuito).
+        var assinatura = await Sender.Send(new ObterMinhaAssinaturaQuery());
+        var plano = PlanoDefinicao.Obter(assinatura.Plano);
+        _permiteFiado = plano.Permite(ModuloPlano.Fiado);
+        _permiteVasilhames = plano.Permite(ModuloPlano.Vasilhames);
+
         _produtos = await Sender.Send(new ListarProdutosQuery());
         _funcionarios = await Sender.Send(new ListarFuncionariosQuery(ParaVenda: true));
         // Pré-seleciona SÓ o funcionário vinculado ao usuário logado. Sem vínculo, fica nulo e o

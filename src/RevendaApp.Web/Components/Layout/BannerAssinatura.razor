@@ -1,0 +1,44 @@
+@using RevendaApp.Domain.Enums
+@using RevendaApp.Web.Features.Assinatura
+@rendermode InteractiveServer
+
+@inject Mediator.ISender Sender
+
+@* Aviso de assinatura vencida/em carência. Componente interativo próprio porque o MainLayout não
+   pode declarar rendermode (é compartilhado com a página de login, que é SSR estática). A leitura
+   passa pelo Sender (e não pelo AssinaturaContext direto): o AppDbContext é scoped ao circuito e
+   uma consulta fora do portão colidiria com a query da página. *@
+@if (_status is StatusAssinatura.EmCarencia or StatusAssinatura.Vencida)
+{
+    <MudAlert Severity="@Severidade" Variant="Variant.Filled" Class="mb-4" Dense="true">
+        @Mensagem
+    </MudAlert>
+}
+
+@code {
+    private StatusAssinatura? _status;
+
+    private Severity Severidade => _status == StatusAssinatura.Vencida
+        ? Severity.Error
+        : Severity.Warning;
+
+    private string Mensagem => _status == StatusAssinatura.Vencida
+        ? "Sua assinatura está vencida. O sistema está em somente leitura — regularize o pagamento "
+          + "com o suporte para voltar a registrar vendas e despesas."
+        : "Sua assinatura está vencida e em carência. Regularize o pagamento com o suporte para "
+          + "evitar o bloqueio da operação.";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var resultado = await Sender.Send(new ObterMinhaAssinaturaQuery());
+            _status = resultado.ModoCentral ? null : resultado.Status;
+        }
+        catch (InvalidOperationException)
+        {
+            // Sem empresa no escopo (ex.: prerender): não é lugar para aviso de assinatura.
+            _status = null;
+        }
+    }
+}

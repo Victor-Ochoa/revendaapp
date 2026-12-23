@@ -1,5 +1,7 @@
 @using RevendaApp.Web.Features.ConfiguracaoEmpresa
 @using RevendaApp.Web.Features.Vendas.NovaVenda
+@using RevendaApp.Domain.Assinatura
+@using RevendaApp.Web.Common
 @using FluentValidation
 @using Mediator
 @using MudBlazor.Utilities
@@ -9,6 +11,7 @@
 @inject IJSRuntime Js
 @inject NavigationManager Navigation
 @inject ILogger<ConfigEmpresaTab> Logger
+@inject IConfiguration Configuration
 
 @* Aba "Minha Empresa": o administrador da empresa edita o próprio cadastro.
    O Identificador aparece SOMENTE LEITURA (é imutável) e não há ação de ativar/inativar —
@@ -30,6 +33,26 @@ else
           action="@ConfiguracaoEmpresaEndpoints.RotaAtualizarSessao" style="display:none">
         <AntiforgeryToken />
     </form>
+
+    @* Assinatura: o plano é gerido pela central; aqui o admin só vê o estado e é convidado a
+       falar com o suporte para upgrade. *@
+    <MudPaper Class="pa-4 mb-6" Elevation="0" Outlined="true">
+        <div class="d-flex align-center gap-2 mb-2">
+            <MudText Typo="Typo.subtitle2">Assinatura</MudText>
+            <MudChip T="string" Size="Size.Small" Color="@CorStatusAssinatura">@PlanoAtual</MudChip>
+            <MudSpacer />
+            @if (_detalhe.Plano != RevendaApp.Domain.Enums.PlanoAssinatura.Ouro && !_detalhe.Isento)
+            {
+                @* Outlined de propósito: o botão "Salvar" do formulário é o único Filled da aba, e
+                   um segundo Filled antes dele confundiria o seletor dos testes de componente. *@
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small"
+                           StartIcon="@Icons.Material.Filled.Upgrade" OnClick="PedirUpgrade">
+                    Fazer upgrade
+                </MudButton>
+            }
+        </div>
+        <MudText Typo="Typo.body2" Color="Color.Secondary">@DescricaoAssinatura</MudText>
+    </MudPaper>
 
     <MudText Typo="Typo.subtitle2" Class="mb-2">Dados da empresa</MudText>
 
@@ -194,6 +217,83 @@ else
         {
             _carregando = false;
         }
+    }
+
+    /// <summary>Nome do plano atual (ou vazio enquanto o detalhe não carregou).</summary>
+    private string PlanoAtual => _detalhe is null
+        ? string.Empty
+        : RevendaApp.Domain.Assinatura.PlanoDefinicao.Nome(_detalhe.Plano);
+
+    private MudBlazor.Color CorStatusAssinatura => _detalhe?.StatusAssinatura switch
+    {
+        RevendaApp.Domain.Enums.StatusAssinatura.Vencida => MudBlazor.Color.Error,
+        RevendaApp.Domain.Enums.StatusAssinatura.EmCarencia => MudBlazor.Color.Warning,
+        RevendaApp.Domain.Enums.StatusAssinatura.Isenta => MudBlazor.Color.Info,
+        _ => MudBlazor.Color.Success,
+    };
+
+    private string DescricaoAssinatura
+    {
+        get
+        {
+            if (_detalhe is null)
+            {
+                return string.Empty;
+            }
+
+            if (_detalhe.Isento)
+            {
+                return "Empresa isenta — acesso completo sem cobrança.";
+            }
+
+            if (_detalhe.Plano == RevendaApp.Domain.Enums.PlanoAssinatura.Gratis)
+            {
+                return "Plano gratuito. Faça upgrade para liberar fiado, vasilhames, relatórios e despesas.";
+            }
+
+            var vencimento = _detalhe.VencimentoEm is { } v
+                ? v.ToString("dd/MM/yyyy")
+                : "sem vencimento definido";
+
+            var status = _detalhe.StatusAssinatura switch
+            {
+                RevendaApp.Domain.Enums.StatusAssinatura.EmCarencia => " (em carência — regularize o pagamento)",
+                RevendaApp.Domain.Enums.StatusAssinatura.Vencida => " (vencida — somente leitura)",
+                _ => string.Empty,
+            };
+
+            // Aviso antecipado: o cliente vê que o vencimento está chegando antes de bloquear.
+            var aviso = AvisoCobrancaHelper.Avaliar(
+                _detalhe.Plano,
+                _detalhe.VencimentoEm is { } venc ? DateOnly.FromDateTime(venc) : null,
+                _detalhe.Isento,
+                DateOnly.FromDateTime(BrasilTimeZone.ParaBrasilia(DateTime.UtcNow)));
+
+            var avisoTexto = aviso == RevendaApp.Domain.Assinatura.AvisoCobranca.AVencer
+                ? " · vence em breve, fale com o suporte para renovar"
+                : string.Empty;
+
+            return $"R$ {_detalhe.ValorMensal:0.00}/mês · vencimento {vencimento}{status}{avisoTexto}";
+        }
+    }
+
+    /// <summary>
+    /// Abre o WhatsApp do suporte com a mensagem de upgrade já preenchida. O número fica na
+    /// configuração <c>Assinatura:WhatsappSuporte</c>; sem ela, mostra a instrução na tela.
+    /// </summary>
+    private void PedirUpgrade()
+    {
+        var mensagem = Uri.EscapeDataString(
+            $"Olá! Quero fazer upgrade do plano da empresa {_detalhe?.Nome} no Revenda.App.");
+        var numero = Configuration["Assinatura:WhatsappSuporte"];
+
+        if (string.IsNullOrWhiteSpace(numero))
+        {
+            Snackbar.Add("Fale com o suporte para fazer o upgrade do plano.", MudBlazor.Severity.Info);
+            return;
+        }
+
+        Navigation.NavigateTo($"https://wa.me/{numero}?text={mensagem}", forceLoad: true);
     }
 
     private void AdicionarTelefone()

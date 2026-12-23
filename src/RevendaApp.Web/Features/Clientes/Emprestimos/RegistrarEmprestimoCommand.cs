@@ -1,5 +1,9 @@
 using Mediator;
 
+using RevendaApp.Domain.Enums;
+
+using RevendaApp.Web.Common.Planos;
+
 namespace RevendaApp.Web.Features.Clientes.Emprestimos;
 
 /// <summary>
@@ -13,4 +17,7 @@ public sealed record RegistrarEmprestimoCommand(
     Guid ClienteId,
     Guid ProdutoId,
     int Quantidade,
-    string? Observacao = null) : ICommand<Guid>;
+    string? Observacao = null) : ICommand<Guid>, IExigeModuloPlano
+{
+    public ModuloPlano Modulo => ModuloPlano.Vasilhames;
+}

@@ -25,6 +25,9 @@ indent_size = 2
 # É código gerado por ferramenta, não estilo a corrigir.
 [src/RevendaApp.Infrastructure/Migrations/*.cs]
 dotnet_diagnostic.CA1707.severity = none
+# CA1861 (arrays constantes em chamadas repetidas): o EF gera `columns: new[] { ... }` nas chamadas
+# de CreateIndex. É a forma canônica do scaffold e não deve ser editada à mão.
+dotnet_diagnostic.CA1861.severity = none
 
 [*.cs]
 

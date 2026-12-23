@@ -276,8 +276,8 @@ public sealed class DatabaseFixture : IAsyncLifetime
         // fixo de TenantIntegracao (a entidade gera o Id no construtor).
         await db.Database.ExecuteSqlRawAsync(
             """
-            INSERT INTO "Empresas" ("Id", "Identificador", "Nome", "Telefones", "Ativo", "CriadaEm")
-            VALUES ({0}, {1}, {2}, '', true, {3})
+            INSERT INTO "Empresas" ("Id", "Identificador", "Nome", "Telefones", "Ativo", "CriadaEm", "Plano", "Isento", "ValorMensal")
+            VALUES ({0}, {1}, {2}, '', true, {3}, 2, true, 0)
             """,
             TenantIntegracao.EmpresaId,
             IdentificadorEmpresaPadrao,

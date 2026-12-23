@@ -14,6 +14,10 @@ public sealed record ListarEmpresasQuery(string? Busca = null, bool? Ativo = nul
 /// Linha da listagem de empresas da central. <see cref="TotalUsuarios"/> é contado numa única
 /// consulta agrupada (sem N+1) e <see cref="TemLogo"/> evita trafegar o base64 (~500KB) para a grade.
 /// </summary>
+/// <remarks>
+/// <see cref="AvisoCobranca"/> e <see cref="DiasParaVencimento"/> vêm calculados do handler: a tela
+/// não tem "hoje" e não deve reimplementar a regra de cobrança.
+/// </remarks>
 public sealed record EmpresaResumo(
     Guid Id,
     string Nome,
@@ -23,4 +27,9 @@ public sealed record EmpresaResumo(
     string? Estado,
     int TotalUsuarios,
     string? CorPrimaria,
-    bool TemLogo);
+    bool TemLogo,
+    RevendaApp.Domain.Enums.PlanoAssinatura Plano = RevendaApp.Domain.Enums.PlanoAssinatura.Gratis,
+    RevendaApp.Domain.Enums.StatusAssinatura StatusAssinatura = RevendaApp.Domain.Enums.StatusAssinatura.Ativa,
+    DateTime? VencimentoEm = null,
+    RevendaApp.Domain.Assinatura.AvisoCobranca AvisoCobranca = RevendaApp.Domain.Assinatura.AvisoCobranca.Nenhum,
+    int? DiasParaVencimento = null);

@@ -3,6 +3,7 @@
 @rendermode InteractiveServer
 
 @using RevendaApp.Web.Common
+@using RevendaApp.Domain.Enums
 @using RevendaApp.Web.Features.Central.Auditoria
 @using RevendaApp.Web.Features.Central.Empresas
 @using RevendaApp.Web.Features.Central.InativarEmpresa
@@ -33,16 +34,47 @@
 
 <MudTabs Class="mb-4">
     <MudTabPanel Text="Empresas">
+        @* Painel de cobrança: quem está vencido ou entra na janela de aviso. Só aparece quando há
+           o que cobrar — um painel fixo vira ruído e deixa de ser lido. *@
+        @if (_vencidas > 0 || _aVencer > 0)
+        {
+            <MudAlert Severity="@(_vencidas > 0 ? MudBlazor.Severity.Error : MudBlazor.Severity.Warning)"
+                      Variant="Variant.Outlined" Class="mb-4 central-painel-cobranca">
+                <div class="d-flex align-center gap-3 flex-wrap">
+                    <MudIcon Icon="@Icons.Material.Filled.NotificationsActive" />
+                    <strong>Cobrança:</strong>
+                    @if (_vencidas > 0)
+                    {
+                        <span>@_vencidas vencida(s)</span>
+                    }
+                    @if (_aVencer > 0)
+                    {
+                        <span>@_aVencer a vencer nos próximos @RevendaApp.Domain.Assinatura.AvisoCobrancaHelper.DiasDeAviso dias</span>
+                    }
+                    <MudSpacer />
+                    <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Inherit"
+                               OnClick="FiltrarCobranca">
+                        Ver só estas
+                    </MudButton>
+                </div>
+            </MudAlert>
+        }
+
         <div class="d-flex align-center gap-4 mb-4">
             <MudTextField T="string" @bind-Value="_busca" @bind-Value:after="PesquisarAsync"
                           Label="Buscar por nome ou identificador" Variant="Variant.Outlined"
                           Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
                           Immediate="true" DebounceInterval="300" Class="flex-grow-1" Margin="Margin.Dense" />
             <MudSelect T="bool?" @bind-Value="_filtroAtivo" @bind-Value:after="PesquisarAsync"
-                       Label="Status" Variant="Variant.Outlined" Class="central-filtro-status" Margin="Margin.Dense">
+                       Label="Cadastro" Variant="Variant.Outlined" Class="central-filtro-status" Margin="Margin.Dense">
                 <MudSelectItem T="bool?" Value="@((bool?)null)">Todas</MudSelectItem>
                 <MudSelectItem T="bool?" Value="@((bool?)true)">Ativas</MudSelectItem>
                 <MudSelectItem T="bool?" Value="@((bool?)false)">Inativas</MudSelectItem>
+            </MudSelect>
+            <MudSelect T="bool" @bind-Value="_filtroCobranca" @bind-Value:after="PesquisarAsync"
+                       Label="Cobrança" Variant="Variant.Outlined" Class="central-filtro-cobranca" Margin="Margin.Dense">
+                <MudSelectItem T="bool" Value="@false">Todas</MudSelectItem>
+                <MudSelectItem T="bool" Value="@true">Só cobrança</MudSelectItem>
             </MudSelect>
             <MudSpacer />
             <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.AddBusiness"
@@ -67,6 +99,7 @@
                 <MudTh>Identificador</MudTh>
                 <MudTh>Cidade/UF</MudTh>
                 <MudTh>Usuários</MudTh>
+                <MudTh>Plano</MudTh>
                 <MudTh>Status</MudTh>
                 <MudTh>Ações</MudTh>
             </HeaderContent>
@@ -78,17 +111,38 @@
                             <MudIcon Icon="@Icons.Material.Filled.Image" Size="Size.Small" />
                         }
                         <strong>@context.Nome</strong>
+                        @* Ativo/inativo do cadastro é decisão diferente do status da assinatura:
+                           continua visível, mas como selo ao lado do nome. *@
+                        @if (!context.Ativo)
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Default" Variant="Variant.Outlined">
+                                Inativa
+                            </MudChip>
+                        }
                     </div>
                 </MudTd>
                 <MudTd DataLabel="Identificador"><code>@context.Identificador</code></MudTd>
                 <MudTd DataLabel="Cidade/UF">@CidadeUf(context)</MudTd>
                 <MudTd DataLabel="Usuários">@context.TotalUsuarios</MudTd>
-                <MudTd DataLabel="Status">
-                    <MudChip T="string" Size="Size.Small"
-                             Color="@(context.Ativo ? Color.Success : Color.Default)"
-                             Variant="@(context.Ativo ? Variant.Filled : Variant.Outlined)">
-                        @(context.Ativo ? "Ativa" : "Inativa")
+                <MudTd DataLabel="Plano">
+                    <MudChip T="string" Size="Size.Small" Color="@CorStatusAssinatura(context.StatusAssinatura)">
+                        @RevendaApp.Domain.Assinatura.PlanoDefinicao.Nome(context.Plano)
                     </MudChip>
+                </MudTd>
+                <MudTd DataLabel="Status">
+                    @* Status da ASSINATURA — é o que diz se a empresa está operando, em carência
+                       ou em somente leitura. O ativo/inativo do cadastro fica ao lado do nome. *@
+                    <div class="d-flex align-center gap-2 flex-wrap">
+                        <MudChip T="string" Size="Size.Small" Color="@CorStatusAssinatura(context.StatusAssinatura)">
+                            @RotuloStatusAssinatura(context.StatusAssinatura)
+                        </MudChip>
+                        @if (context.AvisoCobranca != RevendaApp.Domain.Assinatura.AvisoCobranca.Nenhum)
+                        {
+                            <MudText Typo="Typo.caption" Class="central-aviso-cobranca">
+                                @DescreverCobranca(context)
+                            </MudText>
+                        }
+                    </div>
                 </MudTd>
                 <MudTd DataLabel="Ações">
                     @* "Entrar como": form POST nativo para o endpoint da T9 (antiforgery). A página
@@ -106,6 +160,14 @@
                     <MudButton Variant="Variant.Text" OnClick="@(() => AbrirEdicaoAsync(context))">Configurar</MudButton>
                     <MudButton Variant="Variant.Text" OnClick="@(() => AbrirUsuariosAsync(context))">Usuários</MudButton>
                     <MudButton Variant="Variant.Text" OnClick="@(() => AbrirProdutosAsync(context))">Ver produtos</MudButton>
+                    @* "Cobrar" só aparece para quem precisa: leva ao mesmo dialog, já no fluxo de
+                       faturas, em vez de obrigar o super admin a procurar a linha. *@
+                    <MudButton Variant="Variant.Text" Color="Color.Warning"
+                               OnClick="@(() => AbrirAssinaturaAsync(context))">
+                        @(context.AvisoCobranca != RevendaApp.Domain.Assinatura.AvisoCobranca.Nenhum
+                            ? "Cobrar"
+                            : "Assinatura")
+                    </MudButton>
                     <MudButton Variant="Variant.Text" Color="@(context.Ativo ? Color.Error : Color.Success)"
                                OnClick="@(() => AlternarAtivoAsync(context))">
                         @(context.Ativo ? "Inativar" : "Ativar")
@@ -126,7 +188,16 @@
     private IReadOnlyList<EmpresaResumo>? _empresas;
     private string? _busca;
     private bool? _filtroAtivo;
+    private bool _filtroCobranca;
     private string? _erroEntrarComo;
+
+    /// <summary>Empresas vencidas/em carência na listagem carregada.</summary>
+    private int _vencidas => _empresas?.Count(e =>
+        e.AvisoCobranca == RevendaApp.Domain.Assinatura.AvisoCobranca.Vencida) ?? 0;
+
+    /// <summary>Empresas dentro da janela de aviso.</summary>
+    private int _aVencer => _empresas?.Count(e =>
+        e.AvisoCobranca == RevendaApp.Domain.Assinatura.AvisoCobranca.AVencer) ?? 0;
 
     protected override async Task OnInitializedAsync()
     {
@@ -151,7 +222,36 @@
 
     private async Task PesquisarAsync()
     {
-        _empresas = await Sender.Send(new ListarEmpresasQuery(_busca, _filtroAtivo));
+        var todas = await Sender.Send(new ListarEmpresasQuery(_busca, _filtroAtivo));
+
+        // O filtro de cobrança é aplicado aqui: a query filtra cadastro/busca no banco, mas o aviso
+        // depende de "hoje" e já vem calculado por linha.
+        _empresas = _filtroCobranca
+            ? todas.Where(e => e.AvisoCobranca != RevendaApp.Domain.Assinatura.AvisoCobranca.Nenhum).ToList()
+            : todas;
+    }
+
+    /// <summary>Atalho do painel: mostra só quem precisa de cobrança.</summary>
+    private async Task FiltrarCobranca()
+    {
+        _filtroCobranca = true;
+        await PesquisarAsync();
+    }
+
+    private static string DescreverCobranca(EmpresaResumo empresa)
+    {
+        var dias = empresa.DiasParaVencimento ?? 0;
+
+        return empresa.AvisoCobranca switch
+        {
+            RevendaApp.Domain.Assinatura.AvisoCobranca.Vencida =>
+                $"{Math.Abs(dias)} dia(s) vencida",
+            RevendaApp.Domain.Assinatura.AvisoCobranca.AVencer when dias == 0 =>
+                "vence hoje",
+            RevendaApp.Domain.Assinatura.AvisoCobranca.AVencer =>
+                $"vence em {dias} dia(s)",
+            _ => string.Empty,
+        };
     }
 
     private static string CidadeUf(EmpresaResumo empresa)
@@ -235,6 +335,44 @@
             FullWidth = true,
         });
     }
+
+    private async Task AbrirAssinaturaAsync(EmpresaResumo empresa)
+    {
+        var parametros = new DialogParameters<AssinaturaEmpresaDialog>
+        {
+            { x => x.EmpresaId, empresa.Id },
+            { x => x.NomeEmpresa, empresa.Nome },
+            { x => x.PlanoAtual, empresa.Plano },
+            { x => x.StatusAtual, empresa.StatusAssinatura },
+        };
+
+        var dialog = await DialogService.ShowAsync<AssinaturaEmpresaDialog>("Assinatura", parametros, new DialogOptions
+        {
+            MaxWidth = MaxWidth.Medium,
+            FullWidth = true,
+        });
+
+        await dialog.Result;
+
+        // O plano/status exibidos na listagem mudam com a assinatura.
+        await PesquisarAsync();
+    }
+
+    private static Color CorStatusAssinatura(StatusAssinatura status) => status switch
+    {
+        StatusAssinatura.Vencida => Color.Error,
+        StatusAssinatura.EmCarencia => Color.Warning,
+        StatusAssinatura.Isenta => Color.Info,
+        _ => Color.Success,
+    };
+
+    private static string RotuloStatusAssinatura(StatusAssinatura status) => status switch
+    {
+        StatusAssinatura.Vencida => "Vencida",
+        StatusAssinatura.EmCarencia => "Em carência",
+        StatusAssinatura.Isenta => "Isenta",
+        _ => "Ativa",
+    };
 
     private async Task AlternarAtivoAsync(EmpresaResumo empresa)
     {
