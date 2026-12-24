@@ -103,8 +103,47 @@ public class MainLayoutMenuTests
         ctx.Services.AddSingleton<RevendaApp.Infrastructure.Tenancy.ITenantContext>(
             new FakeTenantContext(empresaId, nomeEmpresa: "Empresa Teste", ehSuperAdmin: ehSuperAdmin, impersonando: impersonando));
         ctx.Services.AddSingleton<IdentidadeEmpresaService>();
+        ctx.Services.AddSingleton<RevendaApp.Web.Common.Planos.IAssinaturaContext>(
+            new RevendaApp.UnitTests.TestHelpers.AssinaturaContextFakePlano());
+
+        // O BannerAssinatura consulta a assinatura pelo Mediator (não pelo contexto direto, que
+        // furaria o portão do DbContext). O layout não é o objeto do teste: o sender devolve
+        // "modo central" (sem aviso).
+        ctx.Services.AddSingleton<Mediator.ISender>(new SenderDeAssinatura());
 
         return ctx;
+    }
+
+    /// <summary>Sender mínimo: responde só a query de assinatura do banner (modo central = sem aviso).</summary>
+    private sealed class SenderDeAssinatura : Mediator.ISender
+    {
+        public ValueTask<TResponse> Send<TResponse>(Mediator.IRequest<TResponse> request, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException("O layout só consulta a assinatura.");
+
+        public ValueTask<TResponse> Send<TResponse>(Mediator.ICommand<TResponse> command, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException("O layout não envia comandos.");
+
+        public ValueTask<TResponse> Send<TResponse>(Mediator.IQuery<TResponse> query, CancellationToken cancellationToken = default) =>
+            query is RevendaApp.Web.Features.Assinatura.ObterMinhaAssinaturaQuery
+                ? ValueTask.FromResult((TResponse)(object)new RevendaApp.Web.Features.Assinatura.MinhaAssinaturaResult(
+                    true, RevendaApp.Domain.Enums.PlanoAssinatura.Ouro,
+                    RevendaApp.Domain.Enums.StatusAssinatura.Isenta, null, 0m, true))
+                : throw new NotSupportedException("Consulta inesperada no layout.");
+
+        public ValueTask<object?> Send(object message, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException("O layout não envia mensagens não tipadas.");
+
+        public IAsyncEnumerable<TResponse> CreateStream<TResponse>(Mediator.IStreamQuery<TResponse> query, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public IAsyncEnumerable<TResponse> CreateStream<TResponse>(Mediator.IStreamRequest<TResponse> request, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public IAsyncEnumerable<TResponse> CreateStream<TResponse>(Mediator.IStreamCommand<TResponse> command, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public IAsyncEnumerable<object?> CreateStream(object message, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 
     /// <summary>Autoriza qualquer política: aqui só interessa o que o layout renderiza.</summary>

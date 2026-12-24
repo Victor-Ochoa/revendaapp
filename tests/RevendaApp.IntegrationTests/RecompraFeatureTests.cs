@@ -41,12 +41,12 @@ public class RecompraFeatureTests(DatabaseFixture fixture) : IClassFixture<Datab
         await db.SaveChangesAsync();
 
         // Dashboard HOJE (TimeProvider real) → recompras contém Maria + produto.
-        var dashboardHandler = new ObterDashboardQueryHandler(db, TenantIntegracao.Contexto(), TimeProvider.System);
+        var dashboardHandler = new ObterDashboardQueryHandler(db, TenantIntegracao.Contexto(), TimeProvider.System, new AssinaturaLiberadaFake());
         var result = await dashboardHandler.Handle(new ObterDashboardQuery(PeriodoDashboard.Tudo), CancellationToken.None);
         Assert.Contains(result.Recompras, r => r.ClienteId == cliente.Id && r.ProdutoId == produtoId);
 
         // Registrar nova venda HOJE via handler real (produto com estoque) → DataUltimaCompra vira hoje.
-        await new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto()).Handle(
+        await new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto(), new AssinaturaLiberadaFake()).Handle(
             new RegistrarVendaCommand(cliente.Id, null, null, null, FormaPagamento.Dinheiro, 0m,
                 [new ItemVendaInput(produtoId, 1)]),
             CancellationToken.None);

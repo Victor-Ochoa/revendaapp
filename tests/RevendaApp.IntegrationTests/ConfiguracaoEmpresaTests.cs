@@ -635,7 +635,8 @@ public class ConfiguracaoEmpresaTests(DatabaseFixture fixture) : IClassFixture<D
         {
             _db = db;
             _provider = provider;
-            Handler = new EditarConfigEmpresaCommandHandler(db, tenant, usuarioAutenticado, authProvider);
+            Handler = new EditarConfigEmpresaCommandHandler(db, tenant, usuarioAutenticado,
+                new RevendaApp.Web.Common.Planos.AssinaturaContext(db, tenant, TimeProvider.System), authProvider);
             ObterQuery = new ObterConfigEmpresaQueryHandler(db, tenant);
             Validator = new EditarConfigEmpresaCommandValidator();
             EditarEmpresaHandler = new RevendaApp.Web.Features.Central.EditarEmpresa.EditarEmpresaCommandHandler(

@@ -1,4 +1,5 @@
 @using RevendaApp.Domain.Enums
+@using RevendaApp.Web.Features.Assinatura
 @using RevendaApp.Web.Features.Estoque.Editar
 @using RevendaApp.Web.Features.Estoque.Movimentar
 @using FluentValidation
@@ -29,7 +30,12 @@
         @if (_tipo == TipoMovimentacaoEstoque.Entrada)
         {
             <MudDivider Class="my-4" />
-            <MudCheckBox T="bool" @bind-Value="_lancarDespesa" Label="Lançar despesa desta compra" Color="Color.Primary" />
+            @* A despesa da compra é do módulo Despesas (Ouro). Visível mas desabilitado nos planos
+               menores — o handler também recusa (o limite de segurança é o servidor). *@
+            <MudTooltip Text="Disponível a partir do plano Ouro" Disabled="_permiteDespesas">
+                <MudCheckBox T="bool" @bind-Value="_lancarDespesa" Label="Lançar despesa desta compra" Color="Color.Primary"
+                             Disabled="!_permiteDespesas" />
+            </MudTooltip>
 
             @if (_lancarDespesa)
             {
@@ -73,6 +79,16 @@
     private decimal? _valorDespesa;
     private DateTime? _vencimentoDespesa;
     private bool _despesaPagaNoAto = true;
+
+    /// <summary>O plano libera o módulo Despesas (Ouro) — sem ele o atalho da compra fica bloqueado.</summary>
+    private bool _permiteDespesas;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Pelo Sender (portão do AppDbContext do circuito), como no NovaVendaDialog.
+        var assinatura = await Sender.Send(new ObterMinhaAssinaturaQuery());
+        _permiteDespesas = assinatura.PermiteModulo(ModuloPlano.Despesas);
+    }
 
     private async Task ConfirmarAsync()
     {

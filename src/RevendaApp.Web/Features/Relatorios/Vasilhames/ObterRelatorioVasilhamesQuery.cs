@@ -1,11 +1,18 @@
 using Mediator;
 
+using RevendaApp.Domain.Enums;
+
+using RevendaApp.Web.Common.Planos;
+
 using RevendaApp.Web.Common.Relatorios;
 
 namespace RevendaApp.Web.Features.Relatorios.Vasilhames;
 
 /// <summary>Vasilhames na rua por cliente e produto, e o movimento do mês.</summary>
-public sealed record ObterRelatorioVasilhamesQuery(PeriodoMes Periodo) : IQuery<RelatorioVasilhamesResult>;
+public sealed record ObterRelatorioVasilhamesQuery(PeriodoMes Periodo) : IQuery<RelatorioVasilhamesResult>, IExigeModuloPlano
+{
+    public ModuloPlano Modulo => ModuloPlano.Vasilhames;
+}
 
 public sealed record RelatorioVasilhamesResult(
     PeriodoMes Periodo,

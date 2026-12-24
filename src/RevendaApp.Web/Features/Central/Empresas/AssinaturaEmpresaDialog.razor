@@ -1,0 +1,234 @@
+@using RevendaApp.Domain.Enums
+@using RevendaApp.Web.Features.Central.Assinatura
+@using Mediator
+
+@inject ISender Sender
+
+@* Assinatura de uma empresa, gerenciada pela central: plano, vencimento, isenção, valor e o
+   histórico de faturas com "Registrar pagamento". A cobrança é manual hoje; a tabela de faturas é
+   a mesma que o gateway preencherá depois. *@
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Assinatura — @NomeEmpresa</MudText>
+    </TitleContent>
+
+    <DialogContent>
+        @if (!string.IsNullOrEmpty(_erro))
+        {
+            <MudAlert Severity="MudBlazor.Severity.Error" Class="mb-4">@_erro</MudAlert>
+        }
+        @if (!string.IsNullOrEmpty(_sucesso))
+        {
+            <MudAlert Severity="MudBlazor.Severity.Success" Class="mb-4">@_sucesso</MudAlert>
+        }
+
+        <MudText Typo="Typo.subtitle2" Class="mb-2">Plano atual</MudText>
+        <div class="d-flex align-center gap-2 mb-4">
+            <MudChip T="string" Color="@CorStatus" Size="Size.Small">@_planoAtual</MudChip>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">@_statusAtual</MudText>
+        </div>
+
+        <MudText Typo="Typo.subtitle2" Class="mb-2">Alterar plano</MudText>
+
+        <MudSelect T="PlanoAssinatura" @bind-Value="_plano" Label="Plano" Variant="Variant.Outlined" Class="mb-4">
+            @foreach (var definicao in RevendaApp.Domain.Assinatura.PlanoDefinicao.Todos)
+            {
+                <MudSelectItem T="PlanoAssinatura" Value="@definicao.Plano">
+                    @definicao.Nome (@(definicao.PrecoMensal == 0 ? "grátis" : $"R$ {definicao.PrecoMensal:0}/mês"))
+                </MudSelectItem>
+            }
+        </MudSelect>
+
+        @if (_plano != PlanoAssinatura.Gratis)
+        {
+            <div class="d-flex gap-4">
+                <MudNumericField T="int" @bind-Value="_meses" Label="Meses" Variant="Variant.Outlined"
+                                 Min="1" Max="36" Class="mb-4" />
+                <MudNumericField T="decimal?" @bind-Value="_valorMensal" Label="Valor mensal (R$)"
+                                 Variant="Variant.Outlined" Class="mb-4" Min="0"
+                                 HelperText="Vazio = preço de tabela" />
+            </div>
+        }
+
+        <MudSwitch T="bool" @bind-Value="_isento" Color="Color.Primary" Class="mb-4"
+                   Label="Isenta (fundador/design partner — nunca vence)" />
+
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AlterarAsync" Disabled="_salvando">
+            Aplicar plano
+        </MudButton>
+
+        <MudDivider Class="my-4" />
+
+        <MudText Typo="Typo.subtitle2" Class="mb-2">Faturas</MudText>
+
+        @if (_faturas is null)
+        {
+            <MudProgressCircular Indeterminate="true" />
+        }
+        else if (_faturas.Count == 0)
+        {
+            <MudText Typo="Typo.body2" Color="Color.Secondary">Nenhuma fatura registrada.</MudText>
+        }
+        else
+        {
+            <MudTable Items="_faturas" Dense="true" Hover="true">
+                <HeaderContent>
+                    <MudTh>Competência</MudTh>
+                    <MudTh>Valor</MudTh>
+                    <MudTh>Vencimento</MudTh>
+                    <MudTh>Status</MudTh>
+                    <MudTh>Ações</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Competência">@context.Competencia</MudTd>
+                    <MudTd DataLabel="Valor">R$ @context.Valor.ToString("0.00")</MudTd>
+                    <MudTd DataLabel="Vencimento">@context.VencimentoEm.ToString("dd/MM/yyyy")</MudTd>
+                    <MudTd DataLabel="Status">
+                        @if (context.EmAberto)
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Warning">Em aberto</MudChip>
+                        }
+                        else
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Success">Paga em @context.PagoEm!.Value.ToString("dd/MM/yyyy")</MudChip>
+                        }
+                    </MudTd>
+                    <MudTd DataLabel="Ações">
+                        <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="@(!context.EmAberto || _salvando)"
+                                   OnClick="() => RegistrarPagamentoAsync(context)">
+                            Registrar pagamento
+                        </MudButton>
+                    </MudTd>
+                </RowTemplate>
+            </MudTable>
+        }
+    </DialogContent>
+
+    <DialogActions>
+        <MudButton OnClick="Fechar">Fechar</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public Guid EmpresaId { get; set; }
+
+    [Parameter]
+    public string NomeEmpresa { get; set; } = string.Empty;
+
+    [Parameter]
+    public PlanoAssinatura PlanoAtual { get; set; } = PlanoAssinatura.Gratis;
+
+    [Parameter]
+    public StatusAssinatura StatusAtual { get; set; } = StatusAssinatura.Ativa;
+
+    private PlanoAssinatura _plano;
+    private int _meses = 1;
+    private decimal? _valorMensal;
+    private bool _isento;
+    private bool _salvando;
+    private string? _erro;
+    private string? _sucesso;
+    private IReadOnlyList<FaturaAssinaturaItem>? _faturas;
+
+    private string _planoAtual = string.Empty;
+    private string _statusAtual = string.Empty;
+
+    private Color CorStatus => StatusAtual switch
+    {
+        StatusAssinatura.Vencida => Color.Error,
+        StatusAssinatura.EmCarencia => Color.Warning,
+        StatusAssinatura.Isenta => Color.Info,
+        _ => Color.Success,
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        _plano = PlanoAtual;
+        await CarregarAsync();
+    }
+
+    private async Task CarregarAsync()
+    {
+        try
+        {
+            _faturas = await Sender.Send(new ListarFaturasQuery(EmpresaId));
+            AtualizarRotulos();
+        }
+        catch (InvalidOperationException ex)
+        {
+            _erro = ex.Message;
+        }
+    }
+
+    private void AtualizarRotulos()
+    {
+        _planoAtual = RevendaApp.Domain.Assinatura.PlanoDefinicao.Nome(PlanoAtual);
+        _statusAtual = StatusAtual switch
+        {
+            StatusAssinatura.Isenta => "Isenta",
+            StatusAssinatura.EmCarencia => "Em carência",
+            StatusAssinatura.Vencida => "Vencida (somente leitura)",
+            _ => "Ativa",
+        };
+    }
+
+    private async Task AlterarAsync()
+    {
+        _salvando = true;
+        _erro = null;
+        _sucesso = null;
+        try
+        {
+            var ok = await Sender.Send(new AlterarPlanoCommand(EmpresaId, _plano, _meses, _valorMensal, _isento));
+            if (!ok)
+            {
+                _erro = "Empresa não encontrada.";
+                return;
+            }
+
+            _sucesso = "Plano atualizado.";
+            await CarregarAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            _erro = ex.Message;
+        }
+        finally
+        {
+            _salvando = false;
+        }
+    }
+
+    private async Task RegistrarPagamentoAsync(FaturaAssinaturaItem fatura)
+    {
+        _salvando = true;
+        _erro = null;
+        _sucesso = null;
+        try
+        {
+            var ok = await Sender.Send(new RegistrarPagamentoAssinaturaCommand(fatura.Id));
+            if (!ok)
+            {
+                _erro = "Fatura não encontrada.";
+                return;
+            }
+
+            _sucesso = $"Pagamento da fatura {fatura.Competencia} registrado.";
+            await CarregarAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            _erro = ex.Message;
+        }
+        finally
+        {
+            _salvando = false;
+        }
+    }
+
+    private void Fechar() => MudDialog.Close(DialogResult.Ok(true));
+}

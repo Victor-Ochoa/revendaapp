@@ -31,7 +31,7 @@ public class NovaVendaFeatureTests(DatabaseFixture fixture) : IClassFixture<Data
         await new RevendaApp.Web.Features.Estoque.Movimentar.RegistrarMovimentacaoEstoqueCommandHandler(db, TenantIntegracao.Contexto())
             .Handle(new RevendaApp.Web.Features.Estoque.Movimentar.RegistrarMovimentacaoEstoqueCommand(produtoId, TipoMovimentacaoEstoque.Entrada, 20, "Estoque inicial"), CancellationToken.None);
 
-        var vendaHandler = new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto());
+        var vendaHandler = new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto(), new AssinaturaLiberadaFake());
         var result = await vendaHandler.Handle(
             new RegistrarVendaCommand(null, "Maria Souza", "11988887777", "Rua A, 1", FormaPagamento.Dinheiro, 0m,
                 [new ItemVendaInput(produtoId, 3)]),
@@ -59,7 +59,7 @@ public class NovaVendaFeatureTests(DatabaseFixture fixture) : IClassFixture<Data
         await new RevendaApp.Web.Features.Estoque.Movimentar.RegistrarMovimentacaoEstoqueCommandHandler(db, TenantIntegracao.Contexto())
             .Handle(new RevendaApp.Web.Features.Estoque.Movimentar.RegistrarMovimentacaoEstoqueCommand(produtoId, TipoMovimentacaoEstoque.Entrada, 20, "Estoque inicial"), CancellationToken.None);
 
-        var vendaHandler = new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto());
+        var vendaHandler = new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto(), new AssinaturaLiberadaFake());
         var result = await vendaHandler.Handle(
             new RegistrarVendaCommand(null, "João Silva", "11999998888", "Rua B, 2", FormaPagamento.Fiado, 10m,
                 [new ItemVendaInput(produtoId, 2)]),
@@ -84,7 +84,7 @@ public class NovaVendaFeatureTests(DatabaseFixture fixture) : IClassFixture<Data
         await new RevendaApp.Web.Features.Estoque.Movimentar.RegistrarMovimentacaoEstoqueCommandHandler(db, TenantIntegracao.Contexto())
             .Handle(new RevendaApp.Web.Features.Estoque.Movimentar.RegistrarMovimentacaoEstoqueCommand(produtoId, TipoMovimentacaoEstoque.Entrada, 20, "Estoque inicial"), CancellationToken.None);
 
-        var vendaHandler = new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto());
+        var vendaHandler = new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto(), new AssinaturaLiberadaFake());
         var result = await vendaHandler.Handle(
             new RegistrarVendaCommand(null, "Ana Lima", "11977776666", "Rua C, 3", FormaPagamento.Pix, 10m,
                 [new ItemVendaInput(produtoId, 2)]),
@@ -111,7 +111,7 @@ public class NovaVendaFeatureTests(DatabaseFixture fixture) : IClassFixture<Data
         await new RevendaApp.Web.Features.Estoque.Movimentar.RegistrarMovimentacaoEstoqueCommandHandler(db, TenantIntegracao.Contexto())
             .Handle(new RevendaApp.Web.Features.Estoque.Movimentar.RegistrarMovimentacaoEstoqueCommand(produtoId, TipoMovimentacaoEstoque.Entrada, 20, "Estoque inicial"), CancellationToken.None);
 
-        var vendaHandler = new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto());
+        var vendaHandler = new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto(), new AssinaturaLiberadaFake());
         var result = await vendaHandler.Handle(
             new RegistrarVendaCommand(null, "João Silva", "11999998888", "Rua B, 2", FormaPagamento.Fiado, 0m,
                 [new ItemVendaInput(produtoId, 2)], ValorEntrega: 10m),
@@ -140,7 +140,7 @@ public class NovaVendaFeatureTests(DatabaseFixture fixture) : IClassFixture<Data
         await new RevendaApp.Web.Features.Estoque.Movimentar.RegistrarMovimentacaoEstoqueCommandHandler(db, TenantIntegracao.Contexto())
             .Handle(new RevendaApp.Web.Features.Estoque.Movimentar.RegistrarMovimentacaoEstoqueCommand(produtoId, TipoMovimentacaoEstoque.Entrada, 20, "Estoque inicial"), CancellationToken.None);
 
-        var vendaHandler = new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto());
+        var vendaHandler = new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto(), new AssinaturaLiberadaFake());
         var result = await vendaHandler.Handle(
             new RegistrarVendaCommand(null, "Ana Lima", "11977776666", "Rua C, 3", FormaPagamento.Pix, 0m,
                 [new ItemVendaInput(produtoId, 1)], ValorEntrega: 5m),
@@ -189,7 +189,7 @@ public class NovaVendaFeatureTests(DatabaseFixture fixture) : IClassFixture<Data
         await new RevendaApp.Web.Features.Estoque.Movimentar.RegistrarMovimentacaoEstoqueCommandHandler(db, TenantIntegracao.Contexto())
             .Handle(new RevendaApp.Web.Features.Estoque.Movimentar.RegistrarMovimentacaoEstoqueCommand(produtoId, TipoMovimentacaoEstoque.Entrada, 20, "Estoque inicial"), CancellationToken.None);
 
-        var vendaHandler = new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto());
+        var vendaHandler = new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto(), new AssinaturaLiberadaFake());
 
         // 1ª venda para o Restaurante A: gás a 90 (acordo negociado).
         var result1 = await vendaHandler.Handle(
@@ -228,7 +228,7 @@ public class NovaVendaFeatureTests(DatabaseFixture fixture) : IClassFixture<Data
         await new RevendaApp.Web.Features.Estoque.Movimentar.RegistrarMovimentacaoEstoqueCommandHandler(db, TenantIntegracao.Contexto())
             .Handle(new RevendaApp.Web.Features.Estoque.Movimentar.RegistrarMovimentacaoEstoqueCommand(produtoId, TipoMovimentacaoEstoque.Entrada, 20, "Estoque inicial"), CancellationToken.None);
 
-        var vendaHandler = new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto());
+        var vendaHandler = new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto(), new AssinaturaLiberadaFake());
 
         // Cliente existente com acordo de 90.
         // (Primeiro criamos o cliente e o acordo via uma venda com preço personalizado.)
@@ -257,7 +257,7 @@ public class NovaVendaFeatureTests(DatabaseFixture fixture) : IClassFixture<Data
         await new RevendaApp.Web.Features.Estoque.Movimentar.RegistrarMovimentacaoEstoqueCommandHandler(db, TenantIntegracao.Contexto())
             .Handle(new RevendaApp.Web.Features.Estoque.Movimentar.RegistrarMovimentacaoEstoqueCommand(produtoId, TipoMovimentacaoEstoque.Entrada, 20, "Estoque inicial"), CancellationToken.None);
 
-        var vendaHandler = new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto());
+        var vendaHandler = new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto(), new AssinaturaLiberadaFake());
         var result = await vendaHandler.Handle(
             new RegistrarVendaCommand(null, "Restaurante A", "11988887777", "Rua A, 1", FormaPagamento.GasDoPovo, 0m,
                 [new ItemVendaInput(produtoId, 1, PrecoUnitario: 90m)]),
@@ -276,7 +276,7 @@ public class NovaVendaFeatureTests(DatabaseFixture fixture) : IClassFixture<Data
         await new RevendaApp.Web.Features.Estoque.Movimentar.RegistrarMovimentacaoEstoqueCommandHandler(db, TenantIntegracao.Contexto())
             .Handle(new RevendaApp.Web.Features.Estoque.Movimentar.RegistrarMovimentacaoEstoqueCommand(produtoId, TipoMovimentacaoEstoque.Entrada, 20, "Estoque inicial"), CancellationToken.None);
 
-        var vendaHandler = new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto());
+        var vendaHandler = new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto(), new AssinaturaLiberadaFake());
         var result = await vendaHandler.Handle(
             new RegistrarVendaCommand(null, "Maria Souza", "11988887777", "Rua A, 1", FormaPagamento.Dinheiro, 0m,
                 [new ItemVendaInput(produtoId, 2), new ItemVendaInput(produtoId, 1)]),

@@ -1,0 +1,61 @@
+@using RevendaApp.Domain.Enums
+@using RevendaApp.Web.Features.Assinatura
+@rendermode InteractiveServer
+
+@inject Mediator.ISender Sender
+
+@* Selo do plano atual no app bar: a revenda precisa saber em qual tier está sem abrir
+   Configurações. Componente interativo próprio porque o MainLayout não pode declarar rendermode
+   (é compartilhado com a página de login, que é SSR estática). A leitura passa pelo Sender e não
+   pelo AssinaturaContext direto: o AppDbContext é scoped ao circuito e uma leitura fora do portão
+   colidiria com a consulta da página. *@
+@if (_resultado is { ModoCentral: false })
+{
+    <MudTooltip Text="@Tooltip">
+        <MudChip T="string" Size="Size.Small" Color="@Cor" Variant="Variant.Filled"
+                 Class="mr-3 app-plano-chip">
+            @_resultado.NomePlano@Sufixo
+        </MudChip>
+    </MudTooltip>
+}
+
+@code {
+    private MinhaAssinaturaResult? _resultado;
+
+    private Color Cor => _resultado?.Status switch
+    {
+        StatusAssinatura.Vencida => Color.Error,
+        StatusAssinatura.EmCarencia => Color.Warning,
+        StatusAssinatura.Isenta => Color.Info,
+        _ => Color.Default,
+    };
+
+    /// <summary>Marca o plano como vencido no próprio selo — é o único lugar sempre visível.</summary>
+    private string Sufixo => _resultado?.Status switch
+    {
+        StatusAssinatura.Vencida => " · vencida",
+        StatusAssinatura.EmCarencia => " · em carência",
+        _ => string.Empty,
+    };
+
+    private string Tooltip => _resultado?.Status switch
+    {
+        StatusAssinatura.Vencida => "Assinatura vencida — o sistema está em somente leitura.",
+        StatusAssinatura.EmCarencia => "Assinatura vencida em carência — regularize para não bloquear.",
+        StatusAssinatura.Isenta => "Plano isento: não vence.",
+        _ => "Plano atual desta empresa.",
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _resultado = await Sender.Send(new ObterMinhaAssinaturaQuery());
+        }
+        catch (InvalidOperationException)
+        {
+            // Sem empresa no escopo (ex.: prerender): não há plano para exibir.
+            _resultado = null;
+        }
+    }
+}

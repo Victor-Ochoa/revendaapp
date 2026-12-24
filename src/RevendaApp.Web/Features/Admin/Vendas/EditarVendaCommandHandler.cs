@@ -8,6 +8,7 @@ using RevendaApp.Infrastructure;
 using RevendaApp.Infrastructure.Tenancy;
 using RevendaApp.Web.Common;
 using RevendaApp.Web.Common.Authorization;
+using RevendaApp.Web.Common.Planos;
 using RevendaApp.Web.Features.Vendas.NovaVenda;
 
 namespace RevendaApp.Web.Features.Admin.Vendas;
@@ -23,6 +24,7 @@ public sealed class EditarVendaCommandHandler(
     AppDbContext db,
     ITenantContext tenant,
     TimeProvider timeProvider,
+    IAssinaturaContext? assinatura = null,
     IUsuarioAutenticado? usuarioAutenticado = null,
     AuthenticationStateProvider? authStateProvider = null,
     VendasAtualizadasNotifier? notifier = null)
@@ -38,6 +40,18 @@ public sealed class EditarVendaCommandHandler(
         if (usuarioAutenticado is not null)
         {
             await usuarioAutenticado.RequerAdminAsync(cancellationToken);
+        }
+
+        // A edição re-cria a venda por RegistrarAsync, então precisa das mesmas regras de módulo da
+        // Nova Venda (fiado → Fiado, item empréstimo → Vasilhames).
+        if (assinatura is not null)
+        {
+            await new RegistrarVendaCommandHandler(db, tenant, assinatura)
+                .ExigirModulosDosEfeitosDaVendaAsync(
+                    new RegistrarVendaCommand(
+                        null, null, null, null, command.FormaPagamento, command.Desconto, command.Itens,
+                        command.ValorEntrega, command.FuncionarioId),
+                    cancellationToken);
         }
 
         var venda = await db.Vendas

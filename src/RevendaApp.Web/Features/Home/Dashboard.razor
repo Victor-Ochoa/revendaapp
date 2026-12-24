@@ -107,16 +107,34 @@ else
                     </ChildContent>
                     <TooltipContent>
                         <MudText>
-                            Soma de todos os saldos devedores em aberto dos clientes (fiado), independentemente do
-                            período selecionado — reflete o valor total ainda a receber da revendedora.
+                            @(_dashboard.PermiteFiado
+                                ? "Soma de todos os saldos devedores em aberto dos clientes (fiado), independentemente do período selecionado — reflete o valor total ainda a receber da revendedora."
+                                : "O controle de fiado está disponível a partir do plano Prata.")
                         </MudText>
                     </TooltipContent>
                 </MudTooltip>
-                <MudText Typo="Typo.h5">@_dashboard.TotalDevedor.ToString("C")</MudText>
+                @if (_dashboard.PermiteFiado)
+                {
+                    <MudText Typo="Typo.h5">@_dashboard.TotalDevedor.ToString("C")</MudText>
+                }
+                else
+                {
+                    <MudText Typo="Typo.h5" Color="Color.Secondary">—</MudText>
+                    <MudText Typo="Typo.caption">Disponível no plano Prata</MudText>
+                }
             </MudPaper>
         </MudItem>
     </MudGrid>
 
+    @if (!_dashboard.PermiteDespesas)
+    {
+        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-4" Dense="true">
+            O controle de despesas e o lucro líquido estão disponíveis a partir do plano Ouro.
+        </MudAlert>
+    }
+
+    @if (_dashboard.PermiteDespesas)
+    {
     <MudGrid Class="mb-4">
         <MudItem xs="12" sm="6" md="3">
             <MudPaper Class="pa-4">
@@ -182,6 +200,7 @@ else
             </MudPaper>
         </MudItem>
     </MudGrid>
+    }
 
     <MudGrid>
         <MudItem xs="12" md="6">
@@ -301,6 +320,14 @@ else
         </MudItem>
     </MudGrid>
 
+    @if (!_dashboard.PermiteRecorrencia)
+    {
+        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mt-4" Dense="true">
+            O aviso de recompra está disponível a partir do plano Prata.
+        </MudAlert>
+    }
+    else
+    {
     <MudGrid Class="mt-4">
         <MudItem xs="12">
             <MudPaper Class="pa-4">
@@ -351,6 +378,7 @@ else
             </MudPaper>
         </MudItem>
     </MudGrid>
+    }
 
     <MudGrid Class="mt-4">
         <MudItem xs="12" md="4">
@@ -397,7 +425,13 @@ else
                         </MudText>
                     </TooltipContent>
                 </MudTooltip>
-                @if (_dashboard.TopDevedores.Count == 0)
+                @if (!_dashboard.PermiteFiado)
+                {
+                    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true">
+                        O controle de fiado está disponível a partir do plano Prata.
+                    </MudAlert>
+                }
+                else if (_dashboard.TopDevedores.Count == 0)
                 {
                     <MudText>Nenhum cliente com saldo devedor. 🎉</MudText>
                 }
@@ -470,7 +504,13 @@ else
                         </MudText>
                     </TooltipContent>
                 </MudTooltip>
-                @if (_dashboard.Vasilhames.Count == 0)
+                @if (!_dashboard.PermiteVasilhames)
+                {
+                    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true">
+                        O controle de vasilhames está disponível a partir do plano Prata.
+                    </MudAlert>
+                }
+                else if (_dashboard.Vasilhames.Count == 0)
                 {
                     <MudText>Nenhum produto cadastrado.</MudText>
                 }

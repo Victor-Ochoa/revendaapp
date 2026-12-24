@@ -115,7 +115,7 @@ public class ExcluirVendaCommandHandlerTests
         db.Produtos.Add(produto);
         await db.SaveChangesAsync();
 
-        var registrarHandler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var registrarHandler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
         var resultado = await registrarHandler.Handle(
             new RegistrarVendaCommand(cliente.Id, null, null, null, FormaPagamento.Dinheiro, 0m,
                 [new ItemVendaInput(produto.Id, quantidade, EhEmprestimo: !troca)]),
@@ -301,7 +301,7 @@ public class ExcluirVendaCommandHandlerTests
         db.Produtos.Add(produto);
         await db.SaveChangesAsync();
 
-        var registrarHandler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var registrarHandler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
         var resultado = await registrarHandler.Handle(
             new RegistrarVendaCommand(cliente.Id, null, null, null, FormaPagamento.Dinheiro, 0m,
                 [new ItemVendaInput(produto.Id, 2, EhEmprestimo: true)]),
@@ -353,7 +353,7 @@ public class ExcluirVendaCommandHandlerTests
             cliente.Id, produto.Id, 3, data: DateTime.UtcNow.AddDays(-5), observacao: "anterior"));
         await db.SaveChangesAsync();
 
-        var registrarHandler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var registrarHandler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
         var resultado = await registrarHandler.Handle(
             new RegistrarVendaCommand(cliente.Id, null, null, null, FormaPagamento.Dinheiro, 0m,
                 [new ItemVendaInput(produto.Id, 2, EhEmprestimo: true)]),

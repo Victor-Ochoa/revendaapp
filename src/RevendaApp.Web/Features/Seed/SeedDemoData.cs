@@ -287,6 +287,10 @@ public static class SeedDemoData
             cidade: "São Paulo",
             estado: "SP");
 
+        // Empresa de demonstração: isenta (nunca vence) e no plano completo, para que todos os
+        // módulos fiquem utilizáveis na demo sem depender de cobrança.
+        empresa.DefinirAssinatura(RevendaApp.Domain.Enums.PlanoAssinatura.Ouro, isento: true);
+
         dbCentral.Set<Empresa>().Add(empresa);
         await dbCentral.SaveChangesAsync();
 

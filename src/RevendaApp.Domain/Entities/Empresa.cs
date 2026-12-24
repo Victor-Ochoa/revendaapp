@@ -1,3 +1,5 @@
+using RevendaApp.Domain.Enums;
+
 namespace RevendaApp.Domain.Entities;
 
 /// <summary>
@@ -62,6 +64,27 @@ public class Empresa
     /// </remarks>
     public Guid? ClientePortariaId { get; private set; }
 
+    /// <summary>Plano comercial contratado. Empresa nova nasce no <see cref="PlanoAssinatura.Gratis"/>.</summary>
+    public PlanoAssinatura Plano { get; private set; }
+
+    /// <summary>
+    /// Vencimento da assinatura (UTC). <c>null</c> no plano gratuito (nunca vence) ou quando o
+    /// plano pago ainda não teve vencimento definido pela central.
+    /// </summary>
+    public DateTime? VencimentoEm { get; private set; }
+
+    /// <summary>
+    /// Empresa isenta de cobrança (fundador/design partner): nunca vence e nunca é bloqueada, em
+    /// qualquer plano. A isenção é decidida na central.
+    /// </summary>
+    public bool Isento { get; private set; }
+
+    /// <summary>
+    /// Valor mensal <b>congelado</b> na adesão, em reais. Preserva o preço de quem já é cliente
+    /// quando a tabela de planos muda. Zerado no plano gratuito.
+    /// </summary>
+    public decimal ValorMensal { get; private set; }
+
     public DateTime CriadaEm { get; private set; }
 
     /// <summary>Construtor exigido pelo EF Core.</summary>
@@ -95,6 +118,7 @@ public class Empresa
         CorPrimaria = NormalizarOpcional(corPrimaria);
         Logo = NormalizarOpcional(logo);
         Ativo = true;
+        Plano = PlanoAssinatura.Gratis;
         CriadaEm = DateTime.UtcNow;
     }
 
@@ -140,6 +164,53 @@ public class Empresa
     /// propriedade).
     /// </remarks>
     public void DefinirClientePortaria(Guid? clienteId) => ClientePortariaId = clienteId;
+
+    /// <summary>
+    /// Define a assinatura da empresa. Método <b>separado</b> de <see cref="AtualizarDados"/> pelo
+    /// mesmo motivo de <see cref="DefinirClientePortaria"/>: a assinatura é gerida só pela central,
+    /// e um parâmetro opcional em <c>AtualizarDados</c> apagaria o plano no salvamento do tenant.
+    /// </summary>
+    /// <param name="plano">Plano contratado.</param>
+    /// <param name="vencimentoEm">
+    /// Vencimento em UTC; ignorado (limpo) quando o plano é <see cref="PlanoAssinatura.Gratis"/>.
+    /// </param>
+    /// <param name="valorMensal">
+    /// Valor a congelar. <c>null</c> preserva o valor atual (usado ao renovar sem renegociar); no
+    /// plano gratuito o valor é sempre zerado.
+    /// </param>
+    /// <param name="isento">Marca/desmarca a isenção; <c>null</c> preserva o valor atual.</param>
+    public void DefinirAssinatura(
+        PlanoAssinatura plano,
+        DateTime? vencimentoEm = null,
+        decimal? valorMensal = null,
+        bool? isento = null)
+    {
+        if (valorMensal is < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(valorMensal), "O valor mensal não pode ser negativo.");
+        }
+
+        if (isento is { } novoIsento)
+        {
+            Isento = novoIsento;
+        }
+
+        Plano = plano;
+
+        if (plano == PlanoAssinatura.Gratis)
+        {
+            VencimentoEm = null;
+            ValorMensal = 0m;
+            return;
+        }
+
+        VencimentoEm = vencimentoEm ?? VencimentoEm;
+
+        if (valorMensal is { } novoValor)
+        {
+            ValorMensal = novoValor;
+        }
+    }
 
     /// <summary>
     /// UF em maiúsculas, sem espaços nas pontas; vazio vira <c>null</c>. Normalizar na entidade

@@ -1,0 +1,25 @@
+@using RevendaApp.Domain.Assinatura
+@using RevendaApp.Domain.Enums
+
+@* Aviso padrão de módulo fora do plano. Páginas cujo conteúdo inteiro pertence a um módulo pago
+   mostram este aviso em vez do conteúdo — e, principalmente, NÃO enviam a query gated: o
+   AssinaturaBehavior lança e a página cairia com erro 500 no prerender. *@
+<MudAlert Severity="MudBlazor.Severity.Info" Variant="Variant.Outlined" Class="mb-4">
+    @Mensagem
+</MudAlert>
+
+@code {
+    /// <summary>Módulo que a página precisa para exibir conteúdo.</summary>
+    [Parameter, EditorRequired]
+    public ModuloPlano Modulo { get; set; }
+
+    private string Mensagem
+    {
+        get
+        {
+            var plano = PlanoDefinicao.Todos.First(d => d.Permite(Modulo)).Plano;
+            return $"Este recurso está disponível a partir do plano {PlanoDefinicao.Nome(plano)}. "
+                + "Fale com o suporte para fazer o upgrade.";
+        }
+    }
+}

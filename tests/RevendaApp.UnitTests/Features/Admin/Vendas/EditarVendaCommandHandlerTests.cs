@@ -212,7 +212,7 @@ public class EditarVendaCommandHandlerTests
         db.Produtos.Add(produto);
         await db.SaveChangesAsync();
 
-        var registrarHandler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto());
+        var registrarHandler = new RegistrarVendaCommandHandler(db, TenantTeste.Contexto(), new AssinaturaContextFakePlano());
         var resultado = await registrarHandler.Handle(
             new RegistrarVendaCommand(cliente.Id, null, null, null, FormaPagamento.Dinheiro, 0m,
                 [new ItemVendaInput(produto.Id, quantidade, EhEmprestimo: ehEmprestimo)]),

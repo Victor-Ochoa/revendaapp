@@ -24,7 +24,14 @@ public sealed record ClienteDetalheResult(
     bool Ativo,
     IReadOnlyList<EmprestimoClienteItem> Emprestimos,
     IReadOnlyList<ProdutoCompradoItem> ProdutosComprados,
-    IReadOnlyList<RecompraClienteItem> Recompras);
+    IReadOnlyList<RecompraClienteItem> Recompras)
+{
+    /// <summary>O plano libera Vasilhames (Prata) — sem ele a lista vem vazia e as ações ficam desabilitadas.</summary>
+    public bool PermiteVasilhames { get; init; }
+
+    /// <summary>O plano libera Recorrência (Prata) — sem ele a lista de recompra vem vazia.</summary>
+    public bool PermiteRecorrencia { get; init; }
+}
 
 public sealed record PagamentoHistoricoItem(
     Guid PagamentoId,

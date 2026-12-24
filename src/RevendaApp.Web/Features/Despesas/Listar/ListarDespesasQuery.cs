@@ -1,6 +1,7 @@
 using Mediator;
 
 using RevendaApp.Domain.Enums;
+using RevendaApp.Web.Common.Planos;
 
 namespace RevendaApp.Web.Features.Despesas.Listar;
 
@@ -12,7 +13,10 @@ public sealed record FiltroDespesas(
     DateOnly? Ate = null);
 
 /// <summary>Lista as despesas da empresa respeitando o filtro.</summary>
-public sealed record ListarDespesasQuery(FiltroDespesas Filtro) : IQuery<IReadOnlyList<DespesaListItem>>;
+public sealed record ListarDespesasQuery(FiltroDespesas Filtro) : IQuery<IReadOnlyList<DespesaListItem>>, IExigeModuloPlano
+{
+    public ModuloPlano Modulo => ModuloPlano.Despesas;
+}
 
 public sealed record DespesaListItem(
     Guid Id,
@@ -32,6 +36,9 @@ public sealed record DespesaListItem(
     Guid? ProdutoId = null);
 
 /// <summary>KPIs da tela de despesas: total em aberto, atrasado e pago no período do filtro.</summary>
-public sealed record ObterResumoDespesasQuery(FiltroDespesas Filtro) : IQuery<ResumoDespesas>;
+public sealed record ObterResumoDespesasQuery(FiltroDespesas Filtro) : IQuery<ResumoDespesas>, IExigeModuloPlano
+{
+    public ModuloPlano Modulo => ModuloPlano.Despesas;
+}
 
 public sealed record ResumoDespesas(decimal EmAberto, decimal Atrasadas, decimal Pagas);

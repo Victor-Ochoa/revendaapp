@@ -65,7 +65,7 @@ public class ClientesFeatureTests(DatabaseFixture fixture) : IClassFixture<Datab
         var atualizarHandler = new AtualizarClienteCommandHandler(db, TenantIntegracao.Contexto());
         await atualizarHandler.Handle(new AtualizarClienteCommand(id, "Maria S. Oliveira", "11999998888", "Rua B, 2"), CancellationToken.None);
 
-        var detalheHandler = new ObterClienteDetalheQueryHandler(db, TenantIntegracao.Contexto());
+        var detalheHandler = new ObterClienteDetalheQueryHandler(db, TenantIntegracao.Contexto(), new AssinaturaLiberadaFake());
         var detalhe = await detalheHandler.Handle(new ObterClienteDetalheQuery(id), CancellationToken.None);
 
         Assert.NotNull(detalhe);
@@ -86,7 +86,7 @@ public class ClientesFeatureTests(DatabaseFixture fixture) : IClassFixture<Datab
                 .Handle(new RegistrarMovimentacaoEstoqueCommand(produtoId, TipoMovimentacaoEstoque.Entrada, 50, "Estoque inicial"), CancellationToken.None);
 
             // 3 compras; a última com desconto e entrega para provar a projeção em SQL.
-            var vendaHandler = new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto());
+            var vendaHandler = new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto(), new AssinaturaLiberadaFake());
             var primeira = await vendaHandler.Handle(
                 new RegistrarVendaCommand(null, "Maria Souza", "11988887777", "Rua A, 1", FormaPagamento.Pix, 0m,
                     [new ItemVendaInput(produtoId, 1)]),
@@ -183,7 +183,7 @@ public class ClientesFeatureTests(DatabaseFixture fixture) : IClassFixture<Datab
             await new RegistrarMovimentacaoEstoqueCommandHandler(db, TenantIntegracao.Contexto())
                 .Handle(new RegistrarMovimentacaoEstoqueCommand(produtoId, TipoMovimentacaoEstoque.Entrada, 20, "Estoque inicial"), CancellationToken.None);
 
-            var vendaHandler = new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto());
+            var vendaHandler = new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto(), new AssinaturaLiberadaFake());
             var venda = await vendaHandler.Handle(
                 new RegistrarVendaCommand(null, "Maria Souza", "11988887777", "Rua A, 1", FormaPagamento.Dinheiro, 0m,
                     [new ItemVendaInput(produtoId, 2)]),
@@ -193,7 +193,7 @@ public class ClientesFeatureTests(DatabaseFixture fixture) : IClassFixture<Datab
 
         // Context fresco (como a request do detalhe) — sem produto trackeado.
         using var dbLeitura = fixture.CreateDbContext();
-        var detalheHandler = new ObterClienteDetalheQueryHandler(dbLeitura, TenantIntegracao.Contexto());
+        var detalheHandler = new ObterClienteDetalheQueryHandler(dbLeitura, TenantIntegracao.Contexto(), new AssinaturaLiberadaFake());
         var detalhe = await detalheHandler.Handle(new ObterClienteDetalheQuery(clienteId), CancellationToken.None);
 
         var produtoComprado = Assert.Single(detalhe!.ProdutosComprados);

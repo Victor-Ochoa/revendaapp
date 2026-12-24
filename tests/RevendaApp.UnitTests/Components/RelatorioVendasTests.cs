@@ -9,6 +9,7 @@ using MudBlazor.Services;
 using RevendaApp.Domain.Enums;
 using RevendaApp.Web.Common.Relatorios;
 using RevendaApp.Web.Features.Admin.Vendas;
+using RevendaApp.Web.Features.Assinatura;
 using RevendaApp.Web.Features.Despesas.Funcionarios;
 using RevendaApp.Web.Features.Relatorios.Vendas;
 using RevendaApp.Web.Features.Vendas.NovaVenda;
@@ -91,6 +92,13 @@ public class RelatorioVendasTests
 
         public ValueTask<TResponse> Send<TResponse>(IQuery<TResponse> query, CancellationToken cancellationToken = default)
         {
+            // A página consulta o plano antes das queries gated (relatório por período = Prata).
+            if (query is ObterMinhaAssinaturaQuery)
+            {
+                return ValueTask.FromResult((TResponse)(object)new MinhaAssinaturaResult(
+                    false, PlanoAssinatura.Ouro, StatusAssinatura.Ativa, null, 99m, false));
+            }
+
             if (query is ListarFuncionariosQuery)
             {
                 return ValueTask.FromResult((TResponse)(object)new List<FuncionarioListItem>());

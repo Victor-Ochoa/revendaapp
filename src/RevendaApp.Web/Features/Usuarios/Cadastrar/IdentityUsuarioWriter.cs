@@ -17,6 +17,10 @@ public sealed class IdentityUsuarioWriter(UserManager<ApplicationUser> userManag
     public async Task<bool> EmailJaUsadoAsync(string email, CancellationToken cancellationToken = default)
         => await userManager.FindByEmailAsync(email) is not null;
 
+    public Task<int> ContarUsuariosAtivosAsync(Guid empresaId, CancellationToken cancellationToken = default)
+        // O Identity não é filtrado por tenant: a empresa é sempre passada explicitamente.
+        => Task.FromResult(userManager.Users.Count(u => u.EmpresaId == empresaId && u.Ativo));
+
     public async Task<(Guid? UsuarioId, string? Erro)> CriarComRoleAsync(
         string nome, string email, string papel, string senha, Guid? empresaId,
         CancellationToken cancellationToken = default)

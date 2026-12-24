@@ -1,6 +1,7 @@
 using Mediator;
 
 using RevendaApp.Domain.Enums;
+using RevendaApp.Web.Common.Planos;
 using RevendaApp.Web.Common.Relatorios;
 
 namespace RevendaApp.Web.Features.Relatorios.Vendas;
@@ -24,7 +25,10 @@ public sealed record ObterRelatorioVendasQuery(
     Guid? FuncionarioId = null,
     Guid? ClienteId = null,
     FiltroCanalVenda Canal = FiltroCanalVenda.Todas)
-    : IQuery<RelatorioVendasResult>;
+    : IQuery<RelatorioVendasResult>, IExigeModuloPlano
+{
+    public ModuloPlano Modulo => ModuloPlano.RelatorioPeriodo;
+}
 
 /// <summary>Recorte do relatório de vendas entre as vendas de portaria e as de tele-entrega.</summary>
 public enum FiltroCanalVenda

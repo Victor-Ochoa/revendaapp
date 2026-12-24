@@ -97,7 +97,7 @@ public class RegistrarMovimentacaoEstoqueCommandHandlerTests
     {
         var (db, produto) = await CriarProdutoAsync();
         var authProvider = new FakeAuthenticationStateProvider("maria@teste.com");
-        var handler = new RegistrarMovimentacaoEstoqueCommandHandler(db, TenantTeste.Contexto(), authProvider);
+        var handler = new RegistrarMovimentacaoEstoqueCommandHandler(db, TenantTeste.Contexto(), authStateProvider: authProvider);
 
         await handler.Handle(new RegistrarMovimentacaoEstoqueCommand(produto.Id, TipoMovimentacaoEstoque.Entrada, 10, "Compra do fornecedor"), CancellationToken.None);
 

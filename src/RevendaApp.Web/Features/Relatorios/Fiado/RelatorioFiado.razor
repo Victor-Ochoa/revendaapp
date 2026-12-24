@@ -2,7 +2,10 @@
 @attribute [Authorize(Policy = RevendaApp.Web.Common.Authorization.Politicas.ApenasEmpresa)]
 @rendermode InteractiveServer
 @using Mediator
+@using RevendaApp.Domain.Enums
 @using RevendaApp.Web.Common
+@using RevendaApp.Web.Components
+@using RevendaApp.Web.Features.Assinatura
 @using RevendaApp.Web.Common.Relatorios
 @using RevendaApp.Web.Features.Relatorios.Fiado
 @using RevendaApp.Web.Features.Relatorios.Shell
@@ -10,6 +13,16 @@
 
 <PageTitle>Fiado</PageTitle>
 
+@if (_moduloLiberado == false)
+{
+    <AvisoPlano Modulo="ModuloPlano.Fiado" />
+}
+else if (_moduloLiberado is null)
+{
+    <MudProgressCircular Indeterminate="true" />
+}
+else
+{
 <RelatorioShell Titulo="Fiado"
                 Descricao="Saldo a receber por cliente, faixas de atraso e recebimentos do mês."
                 Mes="_periodo.Mes"
@@ -132,6 +145,7 @@
         </MudPaper>
     }
 </RelatorioShell>
+}
 
 @code {
     private PeriodoMes _periodo = PeriodoMes.DoDia(DateTime.UtcNow);
@@ -140,7 +154,21 @@
     private List<ChartSeries<double>> _serieRecebimentos = [];
     private string[] _rotulosDias = [];
 
-    protected override Task OnInitializedAsync() => CarregarAsync();
+    /// <summary>null = ainda não sabemos; false = plano não libera Fiado (não envia a query).</summary>
+    private bool? _moduloLiberado;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Fiado é módulo Prata: sem ele a query gated lançaria e derrubaria a página.
+        var assinatura = await Sender.Send(new ObterMinhaAssinaturaQuery());
+        _moduloLiberado = assinatura.PermiteModulo(ModuloPlano.Fiado);
+        if (!_moduloLiberado.Value)
+        {
+            return;
+        }
+
+        await CarregarAsync();
+    }
 
     private async Task TrocarPeriodoAsync(PeriodoMes periodo)
     {

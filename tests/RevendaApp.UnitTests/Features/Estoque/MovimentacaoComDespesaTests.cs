@@ -197,4 +197,54 @@ public class MovimentacaoComDespesaTests
         Assert.Contains("Botijão", registro.Detalhes);
         Assert.Contains("600", registro.Detalhes);
     }
+
+    /// <summary>
+    /// A despesa da compra é do módulo Despesas (Ouro). O comando não pode declarar
+    /// <c>IExigeModuloPlano</c> porque a entrada comum de estoque (sem valor) é do plano Grátis —
+    /// então a exigência é condicional e vive no handler. Sem ela, um cliente Grátis lançaria
+    /// despesas de graça por este atalho, contornando o bloqueio da tela /despesas.
+    /// </summary>
+    [Fact]
+    public async Task Plano_gratis_nao_consegue_lancar_despesa_pela_entrada_de_estoque()
+    {
+        using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
+        var tenant = new FakeTenantContext(TenantTeste.EmpresaId);
+        var produto = await PrepararProdutoAsync(db);
+
+        var handler = new RegistrarMovimentacaoEstoqueCommandHandler(
+            db, tenant, new AssinaturaContextFakePlano(PlanoAssinatura.Gratis));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            handler.Handle(
+                new RegistrarMovimentacaoEstoqueCommand(
+                    produto.Id, TipoMovimentacaoEstoque.Entrada, 10, "Compra", ValorDespesa: 600m),
+                default).AsTask());
+
+        // Nada foi gravado: nem a despesa nem o estoque (a checagem roda antes da mutação).
+        Assert.Empty(db.Despesas);
+        Assert.Equal(0, produto.QuantidadeEstoque);
+    }
+
+    /// <summary>
+    /// Controle positivo do outro lado: a entrada SEM valor de despesa continua liberada no Grátis
+    /// — é o caso que impede marcar o comando inteiro como gated.
+    /// </summary>
+    [Fact]
+    public async Task Plano_gratis_consegue_movimentar_estoque_sem_lancar_despesa()
+    {
+        using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
+        var tenant = new FakeTenantContext(TenantTeste.EmpresaId);
+        var produto = await PrepararProdutoAsync(db);
+
+        var handler = new RegistrarMovimentacaoEstoqueCommandHandler(
+            db, tenant, new AssinaturaContextFakePlano(PlanoAssinatura.Gratis));
+
+        var ok = await handler.Handle(
+            new RegistrarMovimentacaoEstoqueCommand(
+                produto.Id, TipoMovimentacaoEstoque.Entrada, 10, "Compra"), default);
+
+        Assert.True(ok);
+        Assert.Equal(10, produto.QuantidadeEstoque);
+        Assert.Empty(db.Despesas);
+    }
 }

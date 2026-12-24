@@ -6,11 +6,13 @@ using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.EntityFrameworkCore;
 
 using RevendaApp.Domain.Entities;
+using RevendaApp.Domain.Enums;
 using RevendaApp.Infrastructure;
 using RevendaApp.Infrastructure.Tenancy;
 using RevendaApp.Web.Common;
 using RevendaApp.Web.Common.Authorization;
 using RevendaApp.Web.Common.Empresas;
+using RevendaApp.Web.Common.Planos;
 
 namespace RevendaApp.Web.Features.ConfiguracaoEmpresa;
 
@@ -42,16 +44,29 @@ public sealed class EditarConfigEmpresaCommandHandler(
     AppDbContext db,
     ITenantContext tenant,
     IUsuarioAutenticado usuarioAutenticado,
+    IAssinaturaContext assinatura,
     AuthenticationStateProvider? authStateProvider = null)
     : ICommandHandler<EditarConfigEmpresaCommand, bool>
 {
     public async ValueTask<bool> Handle(EditarConfigEmpresaCommand command, CancellationToken cancellationToken)
     {
+        await assinatura.ObterAsync(cancellationToken);
+
         // Primeira instrução: exige empresa selecionada (modo central não edita empresa).
         var empresaId = tenant.EmpresaIdRequerida("editar a empresa");
 
         // Limite real de segurança: a política da rota não basta.
         await usuarioAutenticado.RequerAdminAsync(cancellationToken);
+
+        // Cliente de portaria é recurso do plano Ouro. Só bloqueia quando a empresa TENTA configurar
+        // um cliente — salvar nome/cor/logo continua livre em qualquer plano. A mensagem cita o
+        // plano mínimo pela mesma fonte única do AssinaturaBehavior.
+        if (command.ClientePortariaId is not null && !assinatura.PermiteModulo(ModuloPlano.ClientePortaria))
+        {
+            throw new InvalidOperationException(
+                "O cliente de portaria está disponível a partir do plano Ouro. "
+                + "Fale com o suporte para fazer o upgrade.");
+        }
 
         // `Empresas` não tem filtro global, mas a busca é pelo id do próprio tenant.
         var empresa = await db.Set<Empresa>()

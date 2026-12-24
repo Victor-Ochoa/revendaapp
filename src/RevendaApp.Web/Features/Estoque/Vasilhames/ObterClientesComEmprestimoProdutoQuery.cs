@@ -1,5 +1,8 @@
 using Mediator;
 
+using RevendaApp.Domain.Enums;
+using RevendaApp.Web.Common.Planos;
+
 namespace RevendaApp.Web.Features.Estoque.Vasilhames;
 
 /// <summary>
@@ -7,7 +10,10 @@ namespace RevendaApp.Web.Features.Estoque.Vasilhames;
 /// vasilhame — usada na modal de devolução para oferecer apenas quem pode devolver.
 /// </summary>
 public sealed record ObterClientesComEmprestimoProdutoQuery(Guid ProdutoId)
-    : IQuery<IReadOnlyList<ClienteComEmprestimoItem>>;
+    : IQuery<IReadOnlyList<ClienteComEmprestimoItem>>, IExigeModuloPlano
+{
+    public ModuloPlano Modulo => ModuloPlano.Vasilhames;
+}
 
 public sealed record ClienteComEmprestimoItem(
     Guid ClienteId,

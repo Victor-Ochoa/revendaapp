@@ -210,7 +210,7 @@ public class ResetDatabaseTests(DatabaseFixture fixture) : IClassFixture<Databas
                     produtoId, TipoMovimentacaoEstoque.Entrada, 10, "Estoque inicial"), CancellationToken.None);
 
             // Venda com item + pagamento + histórico do produto (os handlers criam o grafo).
-            await new RevendaApp.Web.Features.Vendas.NovaVenda.RegistrarVendaCommandHandler(db, tenant)
+            await new RevendaApp.Web.Features.Vendas.NovaVenda.RegistrarVendaCommandHandler(db, tenant, new AssinaturaLiberadaFake())
                 .Handle(new RevendaApp.Web.Features.Vendas.NovaVenda.RegistrarVendaCommand(
                     clienteId, "Cliente Reset", "11977776666", "Rua Reset, 1",
                     FormaPagamento.Dinheiro, 0m,

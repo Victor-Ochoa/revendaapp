@@ -53,7 +53,7 @@ public class DespesasFeatureTests(DatabaseFixture fixture) : IClassFixture<Datab
 
         await using (var db = fixture.CreateDbContext())
         {
-            var dashboard = await new ObterDashboardQueryHandler(db, tenant, TimeProvider.System)
+            var dashboard = await new ObterDashboardQueryHandler(db, tenant, TimeProvider.System, new AssinaturaLiberadaFake())
                 .Handle(new ObterDashboardQuery(PeriodoDashboard.Hoje), CancellationToken.None);
 
             Assert.Equal(130m, dashboard.DespesasPagasNoPeriodo);
@@ -70,7 +70,7 @@ public class DespesasFeatureTests(DatabaseFixture fixture) : IClassFixture<Datab
 
         await using (var db = fixture.CreateDbContext())
         {
-            var dashboard = await new ObterDashboardQueryHandler(db, tenant, TimeProvider.System)
+            var dashboard = await new ObterDashboardQueryHandler(db, tenant, TimeProvider.System, new AssinaturaLiberadaFake())
                 .Handle(new ObterDashboardQuery(PeriodoDashboard.Hoje), CancellationToken.None);
 
             Assert.Equal(0m, dashboard.DespesasPagasNoPeriodo);
@@ -100,7 +100,7 @@ public class DespesasFeatureTests(DatabaseFixture fixture) : IClassFixture<Datab
 
         await using (var db = fixture.CreateDbContext())
         {
-            var dashboard = await new ObterDashboardQueryHandler(db, tenant, TimeProvider.System)
+            var dashboard = await new ObterDashboardQueryHandler(db, tenant, TimeProvider.System, new AssinaturaLiberadaFake())
                 .Handle(new ObterDashboardQuery(PeriodoDashboard.EsteMes), CancellationToken.None);
 
             Assert.Equal(0m, dashboard.DespesasPagasNoPeriodo);

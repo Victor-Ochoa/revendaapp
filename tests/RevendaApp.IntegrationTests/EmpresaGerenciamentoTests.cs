@@ -411,7 +411,7 @@ public class EmpresaGerenciamentoTests(DatabaseFixture fixture) : IClassFixture<
 
         Task Executar() => handler switch
         {
-            "ListarEmpresas" => new ListarEmpresasQueryHandler(db, tenantDeEmpresa)
+            "ListarEmpresas" => new ListarEmpresasQueryHandler(db, tenantDeEmpresa, TimeProvider.System)
                 .Handle(new ListarEmpresasQuery(null, null), CancellationToken.None).AsTask(),
             "ObterEmpresa" => new ObterEmpresaQueryHandler(db, tenantDeEmpresa)
                 .Handle(new ObterEmpresaQuery(empresaId), CancellationToken.None).AsTask(),
@@ -687,6 +687,17 @@ public class EmpresaGerenciamentoTests(DatabaseFixture fixture) : IClassFixture<
             CancellationToken.None);
 
         Assert.True(resultado.Sucesso, resultado.Erro);
+
+        // A empresa nasce no plano Grátis (limite de 1 usuário ativo), e o admin criado junto já
+        // ocupa essa vaga. Estes testes exercitam a gestão de usuários da central, não o limite do
+        // plano — então a empresa é promovida a Ouro isenta, como uma empresa real já configurada.
+        // Sem `using`: o AppDbContext é o scoped do escopo de serviços (o mesmo que os handlers
+        // usam); descartá-lo aqui derrubaria as operações seguintes do teste.
+        var db = servicos.Db;
+        var empresa = await db.Set<Empresa>().SingleAsync(e => e.Id == resultado.EmpresaId!.Value);
+        empresa.DefinirAssinatura(PlanoAssinatura.Ouro, isento: true);
+        await db.SaveChangesAsync();
+
         return resultado.EmpresaId!.Value;
     }
 
@@ -762,6 +773,9 @@ public class EmpresaGerenciamentoTests(DatabaseFixture fixture) : IClassFixture<
                 ? Task.FromResult(false)
                 : interno.EmailJaUsadoAsync(email, cancellationToken);
 
+        public Task<int> ContarUsuariosAtivosAsync(Guid empresaId, CancellationToken cancellationToken = default) =>
+            interno.ContarUsuariosAtivosAsync(empresaId, cancellationToken);
+
         public Task<(Guid? UsuarioId, string? Erro)> CriarComRoleAsync(
             string nome, string email, string papel, string senha, Guid? empresaId,
             CancellationToken cancellationToken = default) =>
@@ -803,7 +817,7 @@ public class EmpresaGerenciamentoTests(DatabaseFixture fixture) : IClassFixture<
             CriarEmpresaHandler = new CriarEmpresaCommandHandler(Db, tenant, UsuarioWriter);
             EditarEmpresaHandler = new EditarEmpresaCommandHandler(Db, tenant);
             InativarEmpresaHandler = new InativarEmpresaCommandHandler(Db, tenant);
-            ListarEmpresasHandler = new ListarEmpresasQueryHandler(Db, tenant);
+            ListarEmpresasHandler = new ListarEmpresasQueryHandler(Db, tenant, TimeProvider.System);
             ListarProdutosEmpresaHandler = new ListarProdutosEmpresaQueryHandler(Db, tenant);
             ListarUsuariosEmpresaHandler = new ListarUsuariosEmpresaQueryHandler(Db, tenant);
             CriarUsuarioEmpresaHandler = new CriarUsuarioEmpresaCommandHandler(Db, tenant, UsuarioWriter);

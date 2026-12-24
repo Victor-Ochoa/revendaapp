@@ -62,7 +62,7 @@ public class HandlerTenantTests
     {
         var tenant = TenantCentral();
         await using var db = InMemoryDbContextFactory.Create(tenant: tenant);
-        var handler = new RegistrarVendaCommandHandler(db, tenant: tenant);
+        var handler = new RegistrarVendaCommandHandler(db, tenant: tenant, assinatura: new AssinaturaContextFakePlano());
 
         var excecao = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             handler.Handle(
@@ -104,7 +104,7 @@ public class HandlerTenantTests
     {
         var tenant = TenantCentral();
         await using var db = InMemoryDbContextFactory.Create(tenant: tenant);
-        var handler = new ObterDashboardQueryHandler(db, tenant, TimeProvider.System);
+        var handler = new ObterDashboardQueryHandler(db, tenant, TimeProvider.System, new AssinaturaContextFakePlano());
 
         var excecao = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             handler.Handle(new ObterDashboardQuery(), CancellationToken.None).AsTask());

@@ -36,12 +36,12 @@ public class AdminVendasFeatureTests(DatabaseFixture fixture) : IClassFixture<Da
         using var db = fixture.CreateDbContext();
         var produtoId = await CriarProdutoComEstoqueAsync(db);
 
-        var venda1 = await new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto()).Handle(
+        var venda1 = await new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto(), new AssinaturaLiberadaFake()).Handle(
             new RegistrarVendaCommand(null, "Maria Souza", "11988887777", "Rua A, 1", FormaPagamento.Dinheiro, 0m,
                 [new ItemVendaInput(produtoId, 2)]),
             CancellationToken.None);
 
-        var venda2 = await new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto()).Handle(
+        var venda2 = await new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto(), new AssinaturaLiberadaFake()).Handle(
             new RegistrarVendaCommand(null, "João Silva", "11999998888", "Rua B, 2", FormaPagamento.Pix, 0m,
                 [new ItemVendaInput(produtoId, 1)]),
             CancellationToken.None);
@@ -61,12 +61,12 @@ public class AdminVendasFeatureTests(DatabaseFixture fixture) : IClassFixture<Da
         using var db = fixture.CreateDbContext();
         var produtoId = await CriarProdutoComEstoqueAsync(db);
 
-        var vendaMaria = await new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto()).Handle(
+        var vendaMaria = await new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto(), new AssinaturaLiberadaFake()).Handle(
             new RegistrarVendaCommand(null, "Maria Souza", "11988887777", "Rua A, 1", FormaPagamento.Pix, 0m,
                 [new ItemVendaInput(produtoId, 1)]),
             CancellationToken.None);
 
-        await new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto()).Handle(
+        await new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto(), new AssinaturaLiberadaFake()).Handle(
             new RegistrarVendaCommand(null, "João Silva", "11999998888", "Rua B, 2", FormaPagamento.Pix, 0m,
                 [new ItemVendaInput(produtoId, 1)]),
             CancellationToken.None);
@@ -89,7 +89,7 @@ public class AdminVendasFeatureTests(DatabaseFixture fixture) : IClassFixture<Da
         var produtoId = await CriarProdutoComEstoqueAsync(db);
 
         // 3 × R$100,00 com custo R$60,00 e R$10,00 de desconto → valor 290, lucro 110.
-        var venda = await new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto()).Handle(
+        var venda = await new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto(), new AssinaturaLiberadaFake()).Handle(
             new RegistrarVendaCommand(null, "Maria Souza", "11988887777", "Rua A, 1", FormaPagamento.Pix, 10m,
                 [new ItemVendaInput(produtoId, 3)]),
             CancellationToken.None);
@@ -121,7 +121,7 @@ public class AdminVendasFeatureTests(DatabaseFixture fixture) : IClassFixture<Da
         db.Users.Add(usuario);
         await db.SaveChangesAsync();
 
-        var venda = await new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto()).Handle(
+        var venda = await new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto(), new AssinaturaLiberadaFake()).Handle(
             new RegistrarVendaCommand(null, "Maria Souza", "11988887777", "Rua A, 1", FormaPagamento.Pix, 0m,
                 [new ItemVendaInput(produtoId, 1)], FuncionarioId: null),
             CancellationToken.None);
@@ -143,7 +143,7 @@ public class AdminVendasFeatureTests(DatabaseFixture fixture) : IClassFixture<Da
         using var db = fixture.CreateDbContext();
         var produtoId = await CriarProdutoComEstoqueAsync(db, estoque: 20);
 
-        var resultado = await new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto()).Handle(
+        var resultado = await new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto(), new AssinaturaLiberadaFake()).Handle(
             new RegistrarVendaCommand(null, "Maria Souza", "11988887777", "Rua A, 1", FormaPagamento.Fiado, 0m,
                 [new ItemVendaInput(produtoId, 3)]), // 300 fiado
             CancellationToken.None);
@@ -177,7 +177,7 @@ public class AdminVendasFeatureTests(DatabaseFixture fixture) : IClassFixture<Da
         using var db = fixture.CreateDbContext();
         var produtoId = await CriarProdutoComEstoqueAsync(db, estoque: 10);
 
-        var resultado = await new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto()).Handle(
+        var resultado = await new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto(), new AssinaturaLiberadaFake()).Handle(
             new RegistrarVendaCommand(null, "Maria Souza", "11988887777", "Rua A, 1", FormaPagamento.Fiado, 0m,
                 [new ItemVendaInput(produtoId, 2)]), // 200 fiado
             CancellationToken.None);
@@ -209,7 +209,7 @@ public class AdminVendasFeatureTests(DatabaseFixture fixture) : IClassFixture<Da
         using var db = fixture.CreateDbContext();
         var produtoId = await CriarProdutoComEstoqueAsync(db, estoque: 10);
 
-        var resultado = await new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto()).Handle(
+        var resultado = await new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto(), new AssinaturaLiberadaFake()).Handle(
             new RegistrarVendaCommand(null, "Maria Souza", "11988887777", "Rua A, 1", FormaPagamento.Fiado, 0m,
                 [new ItemVendaInput(produtoId, 2)]), // 200 fiado
             CancellationToken.None);

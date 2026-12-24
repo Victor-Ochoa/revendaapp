@@ -24,6 +24,13 @@
          segue redundante e sobrevive como piso explícito, não como o que mantém o gate de
          auditoria fechado. -->
     <PackageVersion Include="MessagePack" Version="2.5.307" />
+    <!-- Pin do YamlDotNet (transitivo via Aspire.Hosting/AppHost/Docker/Dotnet/PostgreSQL) para a
+         versão patcheada de GHSA-r5w3-c3gf-w53h (alta, "recursive node hashing can cause stack
+         exhaustion"): < 18.1.2 é vulnerável. O Aspire 17.0.1 puxa 18.1.0, e o restore trata
+         NU1903 como erro (TreatWarningsAsErrors) — sem o pin o build do CI não passa. É a mesma
+         natureza do pin do MessagePack acima: satisfaz o gate de auditoria do restore, sem mudar
+         API. Subir o Aspire provavelmente torna o pin redundante; confira antes de remover. -->
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
     <!-- Chaves de Data Protection persistidas no Postgres (tabela DataProtectionKeys). A versão
          acompanha a linha do EF Core do solution (11.0.1): esta package exige
          Microsoft.EntityFrameworkCore >= 11.0.1 e Microsoft.AspNetCore.DataProtection >= 11.0.1,

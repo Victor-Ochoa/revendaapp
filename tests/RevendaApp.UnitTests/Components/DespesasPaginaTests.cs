@@ -13,6 +13,7 @@ using RevendaApp.Infrastructure.Tenancy;
 using RevendaApp.UnitTests.TestHelpers;
 using RevendaApp.Web.Common;
 using RevendaApp.Web.Common.Authorization;
+using RevendaApp.Web.Features.Assinatura;
 using RevendaApp.Web.Features.Despesas;
 using RevendaApp.Web.Features.Despesas.Listar;
 using RevendaApp.Web.Features.Despesas.TiposDespesa;
@@ -34,6 +35,8 @@ public class DespesasPaginaTests
         ctx.Services.AddSingleton<AppDbContext>(InMemoryDbContextFactory.Create());
         ctx.Services.AddSingleton<ITenantContext>(new FakeTenantContext(TenantTeste.EmpresaId));
         ctx.Services.AddSingleton<IdentidadeEmpresaService>();
+        ctx.Services.AddSingleton<RevendaApp.Web.Common.Planos.IAssinaturaContext>(
+            new RevendaApp.UnitTests.TestHelpers.AssinaturaContextFakePlano());
         ctx.Services.AddSingleton(new DespesasAtualizadasNotifier());
         ctx.Services.AddSingleton<IUsuarioAutenticado>(new VendedorFake());
         ctx.Services.AddSingleton<ISender>(new SenderDeDespesas());
@@ -56,6 +59,8 @@ public class DespesasPaginaTests
         ctx.Services.AddSingleton<AppDbContext>(InMemoryDbContextFactory.Create());
         ctx.Services.AddSingleton<ITenantContext>(new FakeTenantContext(TenantTeste.EmpresaId));
         ctx.Services.AddSingleton<IdentidadeEmpresaService>();
+        ctx.Services.AddSingleton<RevendaApp.Web.Common.Planos.IAssinaturaContext>(
+            new RevendaApp.UnitTests.TestHelpers.AssinaturaContextFakePlano());
         ctx.Services.AddSingleton(new DespesasAtualizadasNotifier());
         ctx.Services.AddSingleton<IUsuarioAutenticado>(new AdminFake());
         ctx.Services.AddSingleton<ISender>(new SenderDeDespesas());
@@ -83,6 +88,8 @@ public class DespesasPaginaTests
         ctx.Services.AddSingleton<AppDbContext>(InMemoryDbContextFactory.Create());
         ctx.Services.AddSingleton<ITenantContext>(new FakeTenantContext(TenantTeste.EmpresaId));
         ctx.Services.AddSingleton<IdentidadeEmpresaService>();
+        ctx.Services.AddSingleton<RevendaApp.Web.Common.Planos.IAssinaturaContext>(
+            new RevendaApp.UnitTests.TestHelpers.AssinaturaContextFakePlano());
         ctx.Services.AddSingleton(new DespesasAtualizadasNotifier());
         ctx.Services.AddSingleton<IUsuarioAutenticado>(new AdminFake());
         var sender = new SenderDeDespesas();
@@ -125,6 +132,9 @@ public class DespesasPaginaTests
 
             object resposta = query switch
             {
+                // A página consulta o plano antes de qualquer query gated (Despesas = Ouro).
+                ObterMinhaAssinaturaQuery => new MinhaAssinaturaResult(
+                    false, PlanoAssinatura.Ouro, StatusAssinatura.Ativa, null, 99m, false),
                 ListarDespesasQuery => Array.Empty<DespesaListItem>(),
                 ObterResumoDespesasQuery => new ResumoDespesas(0m, 0m, 0m),
                 ListarTiposDespesaQuery => Array.Empty<TipoDespesaListItem>(),

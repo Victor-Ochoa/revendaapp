@@ -277,6 +277,110 @@ Leia esta seção inteira antes de mexer em qualquer handler, entidade ou consul
   Mutação de despesa e dos cadastros de apoio exige `RequerAdminAsync()` no handler; na UI os
   botões ficam visíveis e desabilitados para não-admin.
 
+## Assinatura e planos (monetização)
+
+O app é vendido por **assinatura** a cada revenda (tenant). Três planos, definidos numa **fonte
+única** em `RevendaApp.Domain/Assinatura/PlanoDefinicao.cs` (vive no Domain, não no Web, porque a
+tabela é lida por handler, pela UI e pelos testes):
+
+| Módulo | Grátis (R$0) | Prata (R$49) | Ouro (R$99) |
+|---|:-:|:-:|:-:|
+| Vendas, Clientes, Estoque, Dashboard | sim | sim | sim |
+| Fiado, Vasilhames, Recorrência, Relatório por período | nao | sim | sim |
+| Despesas, Cliente de portaria | nao | nao | sim |
+| Usuários ativos | 1 | 3 | ilimitado |
+
+- **Estado em `Empresa`**: `Plano`, `VencimentoEm`, `Isento`, `ValorMensal` (congelado na adesão para
+  proteger o preço de quem já é cliente). Empresa nova nasce **Grátis**. `DefinirAssinatura(...)` é
+  método separado de `AtualizarDados` (a central não apaga o plano no salvamento do tenant).
+- **Status é derivado, nunca gravado** — `StatusAssinaturaHelper.Calcular(plano, vencimento, isento,
+  hoje)`: `Isenta` (nunca vence) -> `Ativa` -> `EmCarencia` (1-30 dias vencida, avisa e continua) ->
+  `Vencida` (>30 dias, **somente leitura**). Mesmo padrão de `StatusDespesaHelper`.
+- **Dois pontos de enforcement, ambos no servidor:**
+  1. **Módulo** — a mensagem do Mediator implementa `IExigeModuloPlano`; o `AssinaturaBehavior`
+     (pipeline, o mais interno) recusa quando o plano não libera o módulo. A marca fica na
+     **mensagem**, não no handler, para não ser esquecida. Exceção deliberada: o **cliente de
+     portaria** é checado no `EditarConfigEmpresaCommandHandler` (só quando `ClientePortariaId` é
+     informado), porque salvar nome/cor/logo deve continuar livre em qualquer plano.
+  2. **Assinatura vencida** — o mesmo behavior recusa **qualquer `ICommand`** (somente leitura). Não
+     é interceptor do `SaveChanges` de propósito: o interceptor é síncrono e teria de consultar o
+     banco dentro do save; no pipeline a consulta é assíncrona e memoizada por escopo.
+  3. **Efeitos condicionais de uma mensagem** — `IExigeModuloPlano` é uma marca **estática** e não
+     consegue expressar "esta venda só é Fiado/Vasilhames se o operador escolher isso". A venda é o
+     caso real: `RegistrarVendaCommand` não declara módulo nenhum, e
+     `RegistrarVendaCommandHandler.ExigirModulosDosEfeitosDaVendaAsync` (chamado como **primeira
+     instrução** do `Handle`, e reusado por `EditarVendaCommandHandler`) recusa `FormaPagamento.Fiado`
+     sem o módulo `Fiado` e item com `EhEmprestimo` sem o módulo `Vasilhames`. **Toda regra de plano
+     que depende do conteúdo da mensagem vai aqui, não no marcador** — um marcador estático na venda
+     bloquearia venda no balcão (que é do plano Grátis) junto com o fiado. A UI acompanha
+     (`NovaVendaDialog` desabilita a opção Fiado e o switch "É empréstimo" com o helper "plano
+     Prata"), mas o limite de segurança é o handler.
+  4. **Resumos agregados** — o dashboard é do plano **Grátis**, mas agrega módulos pagos (fiado e
+     vasilhames = Prata, recorrência = Prata, despesas = Ouro). `ObterDashboardQueryHandler` carrega
+     a assinatura e **não consulta** o que o plano não libera: `TotalDevedor`/`TopDevedores` ficam
+     zerados sem `Fiado`, os contadores de vasilhame sem `Vasilhames`, `Recompras` sem
+     `Recorrencia` e todo o bloco de despesas sem `Despesas`. Os flags (`PermiteFiado`,
+     `PermiteVasilhames`, `PermiteRecorrencia`, `PermiteDespesas`) vão no `DashboardResult` e a UI
+     mostra "disponível a partir do plano X" no lugar do número. Regra geral: **resumo de módulo
+     pago é módulo pago** — um agregado que atravessa módulos precisa filtrar por plano bloco a
+     bloco, senão a Home vira a porta dos fundos da assinatura.
+  5. **Telas de módulo pago** — `AssinaturaBehavior` **lança** quando recebe uma query/comando
+     `IExigeModuloPlano` fora do plano, e no prerender SSR isso é **erro 500**, não uma tela de
+     aviso. Por isso toda página cujo conteúdo inteiro pertence a um módulo pago (Despesas,
+     relatórios de Fiado/Vasilhames/Despesas, relatório de Vendas por período, bloco de vasilhames
+     do Estoque) faz a checagem **antes** de enviar a query: lê `ObterMinhaAssinaturaQuery` (pelo
+     `Sender`, nunca pelo `IAssinaturaContext` direto — o `AppDbContext` é do circuito) e usa
+     `MinhaAssinaturaResult.PermiteModulo`. Sem o módulo renderiza `<AvisoPlano Modulo="..." />`
+     (`Components/AvisoPlano.razor`) e **retorna sem enviar nada**. Regra: query gated só pode ser
+     enviada por uma tela que já sabe que o plano a libera.
+- **Limite de usuários** — `LimiteUsuariosPlano.Avaliar(plano, ativos)` nos handlers de cadastro
+  (empresa e central). Conta usuários **ativos**; o Identity não é filtrado por tenant, então a
+  contagem recebe o `empresaId` explícito. Na central, o limite é o do plano da **empresa alvo**.
+- **Cobrança é manual hoje** (`FaturaAssinatura`, tabela **global** como `RegistroAuditoria`, sem
+  filtro por tenant): o super admin altera o plano e marca a fatura como paga na central
+  (`AlterarPlanoCommand`, `RegistrarPagamentoAssinaturaCommand`, `ListarFaturasQuery`). Registrar o
+  pagamento **renova o vencimento** (idempotente: fatura já paga não renova de novo). O gateway
+  futuro preenche o mesmo `PagoEm`.
+- **As faturas são emitidas pelo próprio fluxo, senão o "Registrar pagamento" fica inalcançável.**
+  `FaturaAssinaturaEmissor.EmitirPeriodoAsync` (chamado por `AlterarPlanoCommandHandler` e por
+  `RegistrarPagamentoAssinaturaCommandHandler`) cria **uma fatura por mês concedido** — competência
+  `AAAA-MM` do mês de Brasília, valor congelado em `Empresa.ValorMensal`, vencimentos espaçados de
+  um mês e o último exatamente em `Empresa.VencimentoEm`. Regras: plano Grátis e empresa isenta
+  **não** geram fatura; a emissão é **idempotente por competência** (reaplicar o mesmo plano não
+  duplica). A renovação só acontece quando a fatura quitada é a que **fecha** o período
+  (`fatura.VencimentoEm >= Empresa.VencimentoEm`): pagar uma parcela intermediária de um trimestre
+  já concedido não compra mês novo. Ao fechar, o vencimento avança um mês **e a fatura seguinte é
+  emitida**, de modo que o ciclo vencer → pagar → renovar se repete sem intervenção manual. A
+  renovação usa o **maior** entre o vencimento atual e o "hoje", então pagar adiantado não encurta
+  nem empilha meses no passado.
+- **Modo central libera tudo** (`AssinaturaContext`): o super admin não é cliente e não pode ser
+  bloqueado pelo próprio produto. Antes de carregar, o contexto é **fail-closed** (Grátis/Vencida).
+- **Backfill**: a migração `AssinaturaEmpresa` marca as empresas **existentes** como `Ouro` +
+  `Isento` (já usavam de graça) — inclusive o cliente em produção. Empresas criadas depois nascem
+  Grátis. Empresas de teste/demo e `EmpresaTestHelper` nascem isentas para não bloquear fixtures.
+- **UI**: `/central` mostra plano/status e abre o dialog `AssinaturaEmpresaDialog`;
+  `/configuracoes > Minha Empresa` mostra o plano e o botão de upgrade (WhatsApp via
+  `Assinatura:WhatsappSuporte`); `BannerAssinatura` (componente interativo no `MainLayout`, que não
+  pode ter rendermode) avisa carência/vencimento. Na tabela de `/central` a coluna **Status** é o
+  status da **assinatura** (`Ativa`/`Em carência`/`Vencida`/`Isenta`); o ativo/inativo do cadastro
+  é outra decisão e aparece como selo "Inativa" ao lado do nome.
+- **Selo do plano na revenda.** `SeloPlano` (componente interativo no `MainLayout`, ao lado do nome
+  da empresa) mostra `Grátis`/`Prata`/`Ouro` e marca `· vencida` / `· em carência` no próprio selo —
+  é o único lugar sempre visível, então não pode depender de abrir Configurações. Some no modo
+  central (não há plano de empresa) e em prerender sem empresa.
+- **Aviso de cobrança na central.** `AvisoCobrancaHelper.Avaliar(plano, vencimento, isento, hoje)`
+  (Domain) é a regra única: `Vencida` (já passou), `AVencer` (dentro de `DiasDeAviso = 7`) ou
+  `Nenhum`. Plano Grátis, empresa isenta e plano pago sem vencimento nunca geram aviso — não há o
+  que cobrar. `ListarEmpresasQueryHandler` devolve `AvisoCobranca` e `DiasParaVencimento` por linha
+  (a tela não tem "hoje" e não recalcula data); `/central` mostra o painel "Cobrança: N vencida(s) /
+  N a vencer", o filtro "Só cobrança" e troca o botão da linha para **Cobrar**, que abre o dialog
+  de faturas. O aviso é **independente** do `StatusAssinaturaHelper`: uma assinatura `Ativa` que
+  vence em 3 dias opera normalmente e ainda assim precisa de cobrança.
+- **`IIsentoDeAssinaturaVencida`** (`Common/Planos`) isenta um `ICommand` **somente** da regra de
+  assinatura vencida (somente leitura), não da regra de módulo. Use com parcimônia: hoje são
+  `LoginCommand` (login nunca pode ser bloqueado) e `VoltarCentralCommand` (o super admin não pode
+  ficar preso dentro de uma empresa vencida ao impersonar).
+
 ## Helpers compartilhados (`RevendaApp.Web/Common`)
 
 Antes de reimplementar, verifique se já existe:
@@ -303,6 +407,14 @@ Antes de reimplementar, verifique se já existe:
 | `VinculoDespesaHelper` (`Common/Despesas`) | Compatibilidade tipo × FKs (exatamente um vínculo) e rótulo pt-BR do vínculo |
 | `TiposDespesaPadrao` / `SemearTiposDespesaPadrao` (`Common/Despesas`, `Features/Despesas/Seed`) | Os 10 tipos semeados por empresa e a rotina idempotente que os cria (recebe o `empresaId` — roda sem tenant na criação da empresa) |
 | `DespesasAtualizadasNotifier` | Mesmo padrão de `VendasAtualizadasNotifier`, para a Home e `/despesas` se atualizarem sem reload |
+| `PlanoDefinicao` / `StatusAssinaturaHelper` / `DefinicaoPlano` (`Domain/Assinatura`) | Matriz de planos (módulos, limite de usuários, preço) e status derivado da assinatura |
+| `IAssinaturaContext` / `AssinaturaContext` / `IExigeModuloPlano` / `AssinaturaBehavior` (`Common/Planos`, `Common/Behaviors`) | Plano/status da empresa e o portão comercial no pipeline do Mediator |
+| `LimiteUsuariosPlano` | Regra única do limite de usuários por plano (empresa e central) |
+| `ObterMinhaAssinaturaQuery` / `MinhaAssinaturaResult` | Plano/status para a UI; `PermiteModulo` é a checagem que as telas fazem **antes** de enviar query gated |
+| `FaturaAssinaturaEmissor` (`Features/Central/Assinatura`) | Emite as faturas mensais do período ao aplicar o plano e ao quitar (idempotente por competência) |
+| `AvisoPlano` (`Components/`) | Aviso "disponível a partir do plano X" no lugar do conteúdo de um módulo fora do plano |
+| `SeloPlano` (`Components/Layout`) | Selo do plano atual no app bar, com marca de vencida/em carência |
+| `AvisoCobrancaHelper` (`Domain/Assinatura`) | `Avaliar`/`DiasRestantes`: quando a central deve cobrar (janela de 7 dias) |
 
 ## Refresh de telas em tempo real (Blazor Server)
 Telas que exibem dados de vendas (ex.: Dashboard) reagem a mudanças sem recarregar a página

@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261217114322_ClientePortariaEmpresa";
+    public override string LastMigrationId => "20261221200616_AssinaturaEmpresa";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -323,6 +323,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(100)
                     .HasColumnType("character varying(100)");
 
+                b.Property<bool>("Isento")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(false);
+
                 b.Property<string>("Logo")
                     .HasMaxLength(700000)
                     .HasColumnType("character varying(700000)");
@@ -336,10 +341,24 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(20)
                     .HasColumnType("character varying(20)");
 
+                b.Property<int>("Plano")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(0);
+
                 b.Property<string>("Telefones")
                     .IsRequired()
                     .HasMaxLength(2000)
                     .HasColumnType("character varying(2000)");
+
+                b.Property<decimal>("ValorMensal")
+                    .ValueGeneratedOnAdd()
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)")
+                    .HasDefaultValue(0m);
+
+                b.Property<DateTime?>("VencimentoEm")
+                    .HasColumnType("timestamp with time zone");
 
                 b.HasKey("Id");
 
@@ -394,6 +413,45 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("EmpresaId", "DevolvidoEm");
 
                 b.ToTable("EmprestimosVasilhames");
+            });
+
+        modelBuilder.Entity("RevendaApp.Domain.Entities.FaturaAssinatura", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Competencia")
+                    .IsRequired()
+                    .HasMaxLength(7)
+                    .HasColumnType("character varying(7)");
+
+                b.Property<DateTime>("CriadaEm")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("EmpresaId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Observacao")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)");
+
+                b.Property<DateTime?>("PagoEm")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<decimal>("Valor")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)");
+
+                b.Property<DateTime>("VencimentoEm")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("Id");
+
+                b.HasIndex("EmpresaId", "Competencia");
+
+                b.HasIndex("PagoEm", "VencimentoEm");
+
+                b.ToTable("FaturasAssinatura");
             });
 
         modelBuilder.Entity("RevendaApp.Domain.Entities.Funcionario", b =>

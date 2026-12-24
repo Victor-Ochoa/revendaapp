@@ -1,3 +1,4 @@
+using RevendaApp.Domain.Enums;
 using RevendaApp.UnitTests.TestHelpers;
 using RevendaApp.Web.Common.Authorization;
 using RevendaApp.Web.Features.Usuarios;
@@ -41,6 +42,12 @@ public sealed class FakeUsuarioWriter : IUsuarioWriter
         return Task.FromResult(EmailUsadoPredicate?.Invoke(email) ?? false);
     }
 
+    /// <summary>Quantidade de usuários ativos que o fake reporta para o limite do plano.</summary>
+    public int UsuariosAtivos { get; set; }
+
+    public Task<int> ContarUsuariosAtivosAsync(Guid empresaId, CancellationToken cancellationToken = default)
+        => Task.FromResult(UsuariosAtivos);
+
     public Task<(Guid? UsuarioId, string? Erro)> CriarComRoleAsync(string nome, string email, string papel, string senha, Guid? empresaId, CancellationToken cancellationToken = default)
     {
         UltimoEmail = email;
@@ -60,7 +67,7 @@ public class CadastrarUsuarioCommandHandlerTests
     {
         var auth = new FakeUsuarioAutenticado(ehAdmin: true);
         var writer = new FakeUsuarioWriter();
-        var handler = new CadastrarUsuarioCommandHandler(auth, writer, TenantTeste.Contexto());
+        var handler = new CadastrarUsuarioCommandHandler(auth, writer, TenantTeste.Contexto(), new AssinaturaContextFakePlano(PlanoAssinatura.Ouro));
 
         var result = await handler.Handle(Comando(), CancellationToken.None);
 
@@ -77,7 +84,7 @@ public class CadastrarUsuarioCommandHandlerTests
     {
         var auth = new FakeUsuarioAutenticado(ehAdmin: false);
         var writer = new FakeUsuarioWriter();
-        var handler = new CadastrarUsuarioCommandHandler(auth, writer, TenantTeste.Contexto());
+        var handler = new CadastrarUsuarioCommandHandler(auth, writer, TenantTeste.Contexto(), new AssinaturaContextFakePlano(PlanoAssinatura.Ouro));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => handler.Handle(Comando(), CancellationToken.None).AsTask());
 
@@ -90,7 +97,7 @@ public class CadastrarUsuarioCommandHandlerTests
     {
         var auth = new FakeUsuarioAutenticado(ehAdmin: true);
         var writer = new FakeUsuarioWriter { EmailUsadoPredicate = email => email == "maria@revenda.app.com.br" };
-        var handler = new CadastrarUsuarioCommandHandler(auth, writer, TenantTeste.Contexto());
+        var handler = new CadastrarUsuarioCommandHandler(auth, writer, TenantTeste.Contexto(), new AssinaturaContextFakePlano(PlanoAssinatura.Ouro));
 
         var result = await handler.Handle(Comando(), CancellationToken.None);
 
@@ -103,7 +110,7 @@ public class CadastrarUsuarioCommandHandlerTests
     {
         var auth = new FakeUsuarioAutenticado(ehAdmin: true);
         var writer = new FakeUsuarioWriter { ResultadoCriacao = (null, "Falha genérica do Identity") };
-        var handler = new CadastrarUsuarioCommandHandler(auth, writer, TenantTeste.Contexto());
+        var handler = new CadastrarUsuarioCommandHandler(auth, writer, TenantTeste.Contexto(), new AssinaturaContextFakePlano(PlanoAssinatura.Ouro));
 
         var result = await handler.Handle(Comando(), CancellationToken.None);
 

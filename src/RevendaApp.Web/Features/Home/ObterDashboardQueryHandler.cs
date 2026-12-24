@@ -7,15 +7,32 @@ using RevendaApp.Domain.Enums;
 using RevendaApp.Infrastructure;
 using RevendaApp.Infrastructure.Tenancy;
 using RevendaApp.Web.Common;
+using RevendaApp.Web.Common.Planos;
 
 namespace RevendaApp.Web.Features.Home;
 
-public sealed class ObterDashboardQueryHandler(AppDbContext db, ITenantContext tenant, TimeProvider timeProvider) : IQueryHandler<ObterDashboardQuery, DashboardResult>
+/// <summary>
+/// Agrega os dados da Home. O dashboard é do plano Grátis, mas agrega também módulos pagos
+/// (vasilhames e recorrência = Prata, despesas = Ouro): cada bloco só é consultado quando o plano
+/// da empresa o libera, e o bloco bloqueado volta zerado. Sem isso, um cliente Grátis receberia de
+/// graça o acompanhamento de despesas e o aviso de recompra.
+/// </summary>
+public sealed class ObterDashboardQueryHandler(
+    AppDbContext db,
+    ITenantContext tenant,
+    TimeProvider timeProvider,
+    IAssinaturaContext assinatura) : IQueryHandler<ObterDashboardQuery, DashboardResult>
 {
     public async ValueTask<DashboardResult> Handle(ObterDashboardQuery query, CancellationToken cancellationToken)
     {
         // Exige empresa selecionada: o dashboard agrega apenas dados da empresa do usuário.
         _ = tenant.EmpresaIdRequerida("obter dashboard");
+
+        await assinatura.ObterAsync(cancellationToken);
+        var permiteVasilhames = assinatura.PermiteModulo(ModuloPlano.Vasilhames);
+        var permiteRecorrencia = assinatura.PermiteModulo(ModuloPlano.Recorrencia);
+        var permiteDespesas = assinatura.PermiteModulo(ModuloPlano.Despesas);
+        var permiteFiado = assinatura.PermiteModulo(ModuloPlano.Fiado);
 
         var agora = timeProvider.GetUtcNow().UtcDateTime;
         var inicio = ObterInicioPeriodo(query.Periodo, agora);
@@ -40,7 +57,11 @@ public sealed class ObterDashboardQueryHandler(AppDbContext db, ITenantContext t
         // relatórios não divergirem.
         var lucroReconhecido = (IEnumerable<Venda> vendas) => VendaLucro.Reconhecido(vendas);
 
-        var totalDevedor = await db.Clientes.AsNoTracking().SumAsync(c => c.SaldoDevedor, cancellationToken);
+        // O saldo devedor só existe para quem tem o módulo Fiado: sem ele o tile vem zerado (e a
+        // soma nem é consultada).
+        var totalDevedor = permiteFiado
+            ? await db.Clientes.AsNoTracking().SumAsync(c => c.SaldoDevedor, cancellationToken)
+            : 0m;
 
         var pagamentos = await db.Pagamentos
             .AsNoTracking()
@@ -66,8 +87,8 @@ public sealed class ObterDashboardQueryHandler(AppDbContext db, ITenantContext t
                 p.Id,
                 p.Nome,
                 p.QuantidadeEstoque,
-                p.ControlaVasilhame ? p.QuantidadeVasilhames : 0,
-                p.ControlaVasilhame ? p.QuantidadeVasilhamesEmprestados : 0))
+                p.ControlaVasilhame && permiteVasilhames ? p.QuantidadeVasilhames : 0,
+                p.ControlaVasilhame && permiteVasilhames ? p.QuantidadeVasilhamesEmprestados : 0))
             .ToListAsync(cancellationToken);
 
         // Total de vendas por forma de pagamento no período (para o donut).
@@ -92,13 +113,15 @@ public sealed class ObterDashboardQueryHandler(AppDbContext db, ITenantContext t
             .ToList();
 
         // Clientes com maior saldo devedor em aberto, independentemente do período.
-        var topDevedores = await db.Clientes
-            .AsNoTracking()
-            .Where(c => c.SaldoDevedor > 0)
-            .OrderByDescending(c => c.SaldoDevedor)
-            .Take(10)
-            .Select(c => new TopDevedorItem(c.Id, c.Nome, c.SaldoDevedor))
-            .ToListAsync(cancellationToken);
+        var topDevedores = permiteFiado
+            ? await db.Clientes
+                .AsNoTracking()
+                .Where(c => c.SaldoDevedor > 0)
+                .OrderByDescending(c => c.SaldoDevedor)
+                .Take(10)
+                .Select(c => new TopDevedorItem(c.Id, c.Nome, c.SaldoDevedor))
+                .ToListAsync(cancellationToken)
+            : [];
 
         // Avisos de recompra: clientes que já passaram da data prevista de nova compra de produtos
         // com AvisarRecompra (resumo aprendido em RecorrenciaCompra, independente do período).
@@ -107,13 +130,15 @@ public sealed class ObterDashboardQueryHandler(AppDbContext db, ITenantContext t
         // dias de calendário. Janela: mostra até dataPrevista + 2×intervalo (fator 3× a partir da
         // última compra); quem não recompra em mais de 2 ciclos sai da lista. Top 10, mais atrasado primeiro.
         var hojeBrasilia = BrasilTimeZone.ParaBrasilia(timeProvider.GetUtcNow().UtcDateTime).Date;
-        var recompras = await db.RecorrenciasCompra
-            .AsNoTracking()
-            .Where(r => r.IntervaloMedioDias > 0
-                && r.Produto != null && r.Produto.AvisarRecompra)
-            .Include(r => r.Cliente)
-            .Include(r => r.Produto)
-            .ToListAsync(cancellationToken);
+        var recompras = permiteRecorrencia
+            ? await db.RecorrenciasCompra
+                .AsNoTracking()
+                .Where(r => r.IntervaloMedioDias > 0
+                    && r.Produto != null && r.Produto.AvisarRecompra)
+                .Include(r => r.Cliente)
+                .Include(r => r.Produto)
+                .ToListAsync(cancellationToken)
+            : [];
 
         var listaRecompras = recompras
             .Where(r => r.Produto is not null && r.Cliente is not null)
@@ -143,11 +168,13 @@ public sealed class ObterDashboardQueryHandler(AppDbContext db, ITenantContext t
         // Despesas: o lucro líquido desconta apenas as PAGAS dentro do período do dashboard. As em
         // aberto (atrasadas / a vencer) são informativas e não mexem no resultado.
         var hojeBrasiliaDate = DateOnly.FromDateTime(BrasilTimeZone.ParaBrasilia(agora));
-        var despesas = await db.Despesas
-            .AsNoTracking()
-            .Where(d => d.ExcluidaEm == null)
-            .Select(d => new { d.Valor, d.DataPagamento, d.DataVencimento })
-            .ToListAsync(cancellationToken);
+        var despesas = permiteDespesas
+            ? await db.Despesas
+                .AsNoTracking()
+                .Where(d => d.ExcluidaEm == null)
+                .Select(d => new { d.Valor, d.DataPagamento, d.DataVencimento })
+                .ToListAsync(cancellationToken)
+            : [];
 
         var despesasPagasNoPeriodo = despesas
             .Where(d => d.DataPagamento is not null
@@ -208,7 +235,13 @@ public sealed class ObterDashboardQueryHandler(AppDbContext db, ITenantContext t
             DespesasAtrasadasTotal: despesasAtrasadas.Sum(d => d.Valor),
             DespesasAVencerQuantidade: despesasAVencer.Count,
             DespesasAVencerTotal: despesasAVencer.Sum(d => d.Valor),
-            LucroLiquido: lucroTotal - despesasPagasNoPeriodo);
+            LucroLiquido: lucroTotal - despesasPagasNoPeriodo)
+        {
+            PermiteDespesas = permiteDespesas,
+            PermiteRecorrencia = permiteRecorrencia,
+            PermiteVasilhames = permiteVasilhames,
+            PermiteFiado = permiteFiado,
+        };
     }
 
     private sealed record ProdutoKey(Guid ProdutoId, string Nome);

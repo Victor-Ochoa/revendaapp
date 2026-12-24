@@ -1,6 +1,7 @@
 using Mediator;
 
 using RevendaApp.Domain.Enums;
+using RevendaApp.Web.Common.Planos;
 
 namespace RevendaApp.Web.Features.Estoque.Vasilhames;
 
@@ -14,4 +15,7 @@ public sealed record RegistrarMovimentacaoVasilhameCommand(
     Guid ProdutoId,
     TipoMovimentacaoEstoque Tipo,
     int Quantidade,
-    string? Observacao = null) : ICommand<bool>;
+    string? Observacao = null) : ICommand<bool>, IExigeModuloPlano
+{
+    public ModuloPlano Modulo => ModuloPlano.Vasilhames;
+}

@@ -50,7 +50,7 @@ public class VasilhamesFeatureTests(DatabaseFixture fixture) : IClassFixture<Dat
     private static async Task<RegistrarVendaResult> RegistrarVendaEmprestimoAsync(
         AppDbContext db, Guid produtoId, int quantidade, FormaPagamento formaPagamento = FormaPagamento.Dinheiro)
     {
-        return await new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto()).Handle(
+        return await new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto(), new AssinaturaLiberadaFake()).Handle(
             new RegistrarVendaCommand(null, "Maria Souza", "11988887777", "Rua A, 1", formaPagamento, 0m,
                 [new ItemVendaInput(produtoId, quantidade, EhEmprestimo: true)]),
             CancellationToken.None);
@@ -89,7 +89,7 @@ public class VasilhamesFeatureTests(DatabaseFixture fixture) : IClassFixture<Dat
         // 2ª venda: a mesma clienta pede mais 15 — o Validator permite porque
         // Estoque (10) + Emprestados da clienta (10) >= 15, e o Estoque pode ficar negativo.
         // Chamamos o handler Diretamente (sem Validator) para exercitar a regra de negócio real.
-        var resultado2 = await new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto()).Handle(
+        var resultado2 = await new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto(), new AssinaturaLiberadaFake()).Handle(
             new RegistrarVendaCommand(venda.ClienteId, null, null, null, FormaPagamento.Dinheiro, 0m,
                 [new ItemVendaInput(produtoId, 15, EhEmprestimo: true)]),
             CancellationToken.None);
@@ -200,7 +200,7 @@ public class VasilhamesFeatureTests(DatabaseFixture fixture) : IClassFixture<Dat
         // Maria pega 3 em empréstimo; João pega 2 (clientes abertos distintos).
         var vendaMaria = await RegistrarVendaEmprestimoAsync(db, produtoId, 3);
         var clienteMaria = vendaMaria.ClienteId;
-        var vendaJoao = await new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto()).Handle(
+        var vendaJoao = await new RegistrarVendaCommandHandler(db, TenantIntegracao.Contexto(), new AssinaturaLiberadaFake()).Handle(
             new RegistrarVendaCommand(null, "João Silva", "11955556666", "Rua B, 2", FormaPagamento.Dinheiro, 0m,
                 [new ItemVendaInput(produtoId, 2, EhEmprestimo: true)]),
             CancellationToken.None);
