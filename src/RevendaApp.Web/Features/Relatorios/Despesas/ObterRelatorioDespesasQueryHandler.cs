@@ -79,12 +79,16 @@ public sealed class ObterRelatorioDespesasQueryHandler(AppDbContext db, ITenantC
         // A soma é INDEPENDENTE dos filtros categoriais: o lucro líquido é do negócio inteiro, e o
         // filtro por tipo/veículo/funcionário só escolhe o que aparece nas tabelas. Somar sobre a
         // lista filtrada mostraria "lucro líquido" ignorando as despesas que o filtro escondeu.
+        // A compra de estoque (vínculo Produto) NÃO entra: o custo da mercadoria já está no lucro de
+        // cada venda (ItemVenda.PrecoCustoUnitario), então descontá-la de novo conta o custo duas
+        // vezes. Ela continua no TotalGeral do relatório — só não reduz o líquido.
         var despesasPagasNoPeriodo = await db.Despesas
             .AsNoTracking()
             .Where(d => d.ExcluidaEm == null
                 && d.DataPagamento != null
                 && d.DataPagamento >= query.De
                 && d.DataPagamento <= query.Ate)
+            .Where(CustoDeMercadoria.NaoEhCustoDeMercadoria)
             .SumAsync(d => d.Valor, cancellationToken);
 
         return new RelatorioDespesasResult(

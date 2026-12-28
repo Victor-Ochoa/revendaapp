@@ -171,4 +171,47 @@ public class RelatorioDespesasQueryHandlerTests
         Assert.Equal(todas.LucroLiquido, soCombustivel.LucroLiquido);
         Assert.Equal(todas.LucroVendasReconhecido - 1200m, soCombustivel.LucroLiquido);
     }
+
+    /// <summary>
+    /// A despesa de compra de estoque (vínculo Produto) é o custo da mercadoria e já está embutida
+    /// no lucro de cada venda, via <c>ItemVenda.PrecoCustoUnitario</c>. Descontá-la de novo do lucro
+    /// líquido conta o custo duas vezes e transforma o lucro em prejuízo. A despesa continua
+    /// aparecendo no total do relatório — só não é subtraída do líquido.
+    /// </summary>
+    [Fact]
+    public async Task Lucro_liquido_nao_desconta_compra_de_estoque_porque_o_custo_ja_esta_no_lucro_da_venda()
+    {
+        using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
+        var tenant = new FakeTenantContext(TenantTeste.EmpresaId);
+
+        var compra = new TipoDespesa("Compra de estoque", VinculoDespesa.Produto);
+        db.TiposDespesa.Add(compra);
+
+        var produto = new Produto("Botijão 13kg", TipoProduto.Gas, 100m, 60m, 80m);
+        var cliente = new Cliente("Maria", "11999999999", "Rua A, 10");
+        db.Produtos.Add(produto);
+        db.Clientes.Add(cliente);
+        await db.SaveChangesAsync();
+
+        // Venda de 2 botijões: faturamento 200 e lucro 80 — o custo (60/un) já está no lucro.
+        var venda = new Venda(cliente.Id, FormaPagamento.Dinheiro,
+            new DateTime(2026, 12, 10, 12, 0, 0, DateTimeKind.Utc));
+        venda.AdicionarItem(produto.Id, 2, 100m, 60m);
+        db.Vendas.Add(venda);
+
+        // A compra que repõe o estoque é lançada como despesa paga vinculada ao produto.
+        db.Despesas.Add(new Despesa("Compra de 10 Botijão", compra.Id, 600m,
+            new DateOnly(2026, 12, 5), dataPagamento: new DateOnly(2026, 12, 5), produtoId: produto.Id));
+        await db.SaveChangesAsync();
+
+        var resultado = await new ObterRelatorioDespesasQueryHandler(db, tenant).Handle(
+            new ObterRelatorioDespesasQuery(new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31)),
+            default);
+
+        // A compra aparece no relatório (total de despesas do período)...
+        Assert.Equal(600m, resultado.TotalGeral);
+        Assert.Equal(80m, resultado.LucroVendasReconhecido);
+        // ...mas NÃO é subtraída do lucro líquido: o custo já foi descontado no lucro da venda.
+        Assert.Equal(resultado.LucroVendasReconhecido, resultado.LucroLiquido);
+    }
 }

@@ -268,8 +268,13 @@ Leia esta seção inteira antes de mexer em qualquer handler, entidade ou consul
   `ValorDespesa`) cria a despesa no **mesmo `SaveChanges`** da entrada de estoque: `DespesaPagaNoAto`
   = `true` exige um tipo com vínculo `Produto`; `false` exige `DataVencimentoDespesa`.
   **Lucro líquido** = lucro de vendas reconhecido − despesas **pagas** (`DataPagamento`) no
-  período — despesa em aberto não reduz o lucro, nem na Home nem no relatório
-  (`/relatorios/despesas`). O relatório aceita período livre + tipo, veículo, funcionário, produto,
+  período, **exceto a compra de estoque** (despesa com `ProdutoId`, vínculo `Produto`): o custo
+  dessa mercadoria já entra no lucro de cada venda via `ItemVenda.PrecoCustoUnitario`, então
+  descontá-la de novo conta o custo **duas vezes** e transforma lucro em prejuízo. A regra única
+  vive em `Common/Despesas/CustoDeMercadoria` (`EhCustoDeMercadoria`/`NaoEhCustoDeMercadoria`) e
+  vale na Home e no relatório (`/relatorios/despesas`). A compra continua somando no **total de
+  despesas** do período — só não reduz o líquido. Despesa em aberto não reduz o lucro; o relatório
+  aceita período livre + tipo, veículo, funcionário, produto,
   quem lançou e status; paga entra pela data de pagamento, aberta/atrasada pela de vencimento.
   Os cadastros de veículo, funcionário e tipo vivem nas abas de `/configuracoes`
   (`VeiculosTab`/`FuncionariosTab`/`TiposDespesaTab`), na ordem Minha Empresa → Veículos →
@@ -405,6 +410,7 @@ Antes de reimplementar, verifique se já existe:
 | `SemaforoDoCircuito` / `SerializacaoDbContextBehavior` (`Common/Behaviors`) | Portão único do `AppDbContext` do circuito: serializa todo `Send` para que dois componentes nunca usem o contexto ao mesmo tempo (reentrante via `AsyncLocal`) |
 | `StatusDespesaHelper` | `Calcular(dataPagamento, dataVencimento, hoje)` — `Paga`/`Atrasada`/`EmAberto`, sempre derivado |
 | `VinculoDespesaHelper` (`Common/Despesas`) | Compatibilidade tipo × FKs (exatamente um vínculo) e rótulo pt-BR do vínculo |
+| `CustoDeMercadoria` (`Common/Despesas`) | `EhCustoDeMercadoria(produtoId)` / `NaoEhCustoDeMercadoria` — despesa de compra de estoque, cujo custo já está no lucro da venda e **não** pode ser subtraída de novo do lucro líquido |
 | `TiposDespesaPadrao` / `SemearTiposDespesaPadrao` (`Common/Despesas`, `Features/Despesas/Seed`) | Os 10 tipos semeados por empresa e a rotina idempotente que os cria (recebe o `empresaId` — roda sem tenant na criação da empresa) |
 | `DespesasAtualizadasNotifier` | Mesmo padrão de `VendasAtualizadasNotifier`, para a Home e `/despesas` se atualizarem sem reload |
 | `PlanoDefinicao` / `StatusAssinaturaHelper` / `DefinicaoPlano` (`Domain/Assinatura`) | Matriz de planos (módulos, limite de usuários, preço) e status derivado da assinatura |

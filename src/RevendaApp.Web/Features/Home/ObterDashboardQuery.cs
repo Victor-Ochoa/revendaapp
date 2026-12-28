@@ -32,7 +32,10 @@ public sealed record DashboardResult(
     decimal DespesasAtrasadasTotal,
     int DespesasAVencerQuantidade,
     decimal DespesasAVencerTotal,
-    decimal LucroLiquido)
+    decimal LucroLiquido,
+    // Despesas pagas no período que efetivamente reduzem o lucro: exclui a compra de estoque
+    // (vínculo Produto), cujo custo já está no lucro de cada venda. Usado na legenda do card.
+    decimal DespesasDeduzidasNoLucro)
 {
     /// <summary>O plano libera o módulo Despesas (Ouro) — sem ele os blocos vêm zerados.</summary>
     public bool PermiteDespesas { get; init; }
