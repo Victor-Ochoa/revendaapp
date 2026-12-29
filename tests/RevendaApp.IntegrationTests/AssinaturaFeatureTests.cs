@@ -151,8 +151,20 @@ public class AssinaturaFeatureTests(DatabaseFixture fixture) : IClassFixture<Dat
         Assert.True(await pagar.Handle(
             new RegistrarPagamentoAssinaturaCommand(fatura.Id), CancellationToken.None));
 
+        // A renovação soma um mês na DATA CIVIL de Brasília (não no instante UTC): o vencimento é
+        // guardado como fim do dia de Brasília, e somar o mês sobre o instante UTC desliza um dia
+        // quando o vencimento cai num dia > 28 (ex.: 29/01 Brasília = 30/01 em UTC, e 30/fev não
+        // existe). A expectativa abaixo reproduz a regra real do handler.
+        var vencimentoEsperado = RevendaApp.Web.Common.BrasilTimeZone.ParaUtc(
+            DateOnly.FromDateTime(RevendaApp.Web.Common.BrasilTimeZone.ParaBrasilia(vencimentoAntes))
+                .AddMonths(1)
+                .ToDateTime(TimeOnly.MaxValue));
+        // O timestamptz do Postgres tem resolução de microssegundos; TimeOnly.MaxValue tem 100ns.
+        // Truncar para microssegundos espelha o valor como volta do banco.
+        vencimentoEsperado = new DateTime(
+            vencimentoEsperado.Ticks - (vencimentoEsperado.Ticks % 10), vencimentoEsperado.Kind);
         var empresa = await dbCentral.Set<Empresa>().AsNoTracking().SingleAsync(e => e.Id == empresaId);
-        Assert.Equal(vencimentoAntes.AddMonths(1), empresa.VencimentoEm!.Value);
+        Assert.Equal(vencimentoEsperado, empresa.VencimentoEm!.Value);
 
         var faturas = await dbCentral.FaturasAssinatura.AsNoTracking()
             .Where(f => f.EmpresaId == empresaId)

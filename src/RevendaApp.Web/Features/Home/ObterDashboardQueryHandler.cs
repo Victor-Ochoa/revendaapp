@@ -7,6 +7,7 @@ using RevendaApp.Domain.Enums;
 using RevendaApp.Infrastructure;
 using RevendaApp.Infrastructure.Tenancy;
 using RevendaApp.Web.Common;
+using RevendaApp.Web.Common.Despesas;
 using RevendaApp.Web.Common.Planos;
 
 namespace RevendaApp.Web.Features.Home;
@@ -172,12 +173,22 @@ public sealed class ObterDashboardQueryHandler(
             ? await db.Despesas
                 .AsNoTracking()
                 .Where(d => d.ExcluidaEm == null)
-                .Select(d => new { d.Valor, d.DataPagamento, d.DataVencimento })
+                .Select(d => new { d.Valor, d.DataPagamento, d.DataVencimento, d.ProdutoId })
                 .ToListAsync(cancellationToken)
             : [];
 
         var despesasPagasNoPeriodo = despesas
             .Where(d => d.DataPagamento is not null
+                        && (query.Periodo == PeriodoDashboard.Tudo
+                            || BrasilTimeZone.ParaUtc(d.DataPagamento!.Value.ToDateTime(TimeOnly.MinValue)) >= inicio))
+            .Sum(d => d.Valor);
+
+        // O lucro líquido NÃO desconta a compra de estoque (vínculo Produto): o custo da mercadoria
+        // já está no lucro de cada venda (ItemVenda.PrecoCustoUnitario), então subtraí-la de novo
+        // conta o custo duas vezes. Ela continua no KPI de despesas pagas; só não reduz o líquido.
+        var despesasQueReduzemLucro = despesas
+            .Where(d => d.DataPagamento is not null
+                        && !CustoDeMercadoria.EhCustoDeMercadoria(d.ProdutoId)
                         && (query.Periodo == PeriodoDashboard.Tudo
                             || BrasilTimeZone.ParaUtc(d.DataPagamento!.Value.ToDateTime(TimeOnly.MinValue)) >= inicio))
             .Sum(d => d.Valor);
@@ -235,7 +246,8 @@ public sealed class ObterDashboardQueryHandler(
             DespesasAtrasadasTotal: despesasAtrasadas.Sum(d => d.Valor),
             DespesasAVencerQuantidade: despesasAVencer.Count,
             DespesasAVencerTotal: despesasAVencer.Sum(d => d.Valor),
-            LucroLiquido: lucroTotal - despesasPagasNoPeriodo)
+            LucroLiquido: lucroTotal - despesasQueReduzemLucro,
+            DespesasDeduzidasNoLucro: despesasQueReduzemLucro)
         {
             PermiteDespesas = permiteDespesas,
             PermiteRecorrencia = permiteRecorrencia,

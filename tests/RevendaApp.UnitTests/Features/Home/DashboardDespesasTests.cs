@@ -167,4 +167,91 @@ public class DashboardDespesasTests
         Assert.Equal(120m, resultado.DespesasPagasNoPeriodo);
         Assert.Equal(resultado.LucroTotal - 120m, resultado.LucroLiquido);
     }
+
+    /// <summary>
+    /// A despesa de compra de estoque (vínculo Produto) é o custo da mercadoria e já está embutida
+    /// no lucro de cada venda (<c>ItemVenda.PrecoCustoUnitario</c>). Descontá-la de novo do lucro
+    /// líquido conta o custo duas vezes. Ela continua entrando nas despesas pagas do período — só
+    /// não é subtraída do líquido.
+    /// </summary>
+    [Fact]
+    public async Task Compra_de_estoque_paga_nao_reduz_o_lucro_liquido_porque_o_custo_ja_esta_no_lucro_da_venda()
+    {
+        using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
+        var tenant = new FakeTenantContext(TenantTeste.EmpresaId);
+        var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
+
+        db.TiposDespesa.Add(new TipoDespesa("Compra de estoque", VinculoDespesa.Produto));
+        var produto = new Produto("Botijão 13kg", TipoProduto.Gas, 100m, 60m, 80m);
+        var cliente = new Cliente("Maria", "11999999999", "Rua A, 10");
+        db.Produtos.Add(produto);
+        db.Clientes.Add(cliente);
+        await db.SaveChangesAsync();
+        var compraId = db.TiposDespesa.First().Id;
+
+        // Venda de 2 botijões hoje: faturamento 200 e lucro 80 — o custo já está no lucro.
+        var venda = new Venda(cliente.Id, FormaPagamento.Dinheiro,
+            new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, DateTime.UtcNow.Day, 12, 0, 0, DateTimeKind.Utc));
+        venda.AdicionarItem(produto.Id, 2, 100m, 60m);
+        db.Vendas.Add(venda);
+
+        // A compra que repõe o estoque é lançada como despesa paga vinculada ao produto.
+        db.Despesas.Add(new Despesa("Compra de 10 Botijão", compraId, 600m, hoje,
+            dataPagamento: hoje, produtoId: produto.Id));
+        await db.SaveChangesAsync();
+
+        var resultado = await new ObterDashboardQueryHandler(db, tenant, TimeProvider.System, new AssinaturaContextFakePlano())
+            .Handle(new ObterDashboardQuery(PeriodoDashboard.Hoje), default);
+
+        // A compra conta como despesa paga do período...
+        Assert.Equal(600m, resultado.DespesasPagasNoPeriodo);
+        Assert.Equal(80m, resultado.LucroTotal);
+        // ...mas NÃO é subtraída do lucro líquido: o custo já foi descontado no lucro da venda.
+        Assert.Equal(resultado.LucroTotal, resultado.LucroLiquido);
+        Assert.Equal(0m, resultado.DespesasDeduzidasNoLucro);
+    }
+
+    /// <summary>
+    /// Cenário misto: a compra de estoque não reduz o líquido, mas as demais despesas pagas
+    /// continuam reduzindo. E a compra em aberto (não paga) não entra nem no KPI nem no líquido.
+    /// </summary>
+    [Fact]
+    public async Task So_as_despesas_operacionais_pagas_reduzem_o_liquido_e_a_compra_em_aberto_nao_entra()
+    {
+        using var db = InMemoryDbContextFactory.Create(TenantTeste.EmpresaId);
+        var tenant = new FakeTenantContext(TenantTeste.EmpresaId);
+        var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
+
+        var compra = new TipoDespesa("Compra de estoque", VinculoDespesa.Produto);
+        var luz = new TipoDespesa("Luz", VinculoDespesa.Nenhum);
+        db.TiposDespesa.AddRange(compra, luz);
+        var produto = new Produto("Botijão 13kg", TipoProduto.Gas, 100m, 60m, 80m);
+        var cliente = new Cliente("Maria", "11999999999", "Rua A, 10");
+        db.Produtos.Add(produto);
+        db.Clientes.Add(cliente);
+        await db.SaveChangesAsync();
+
+        var venda = new Venda(cliente.Id, FormaPagamento.Dinheiro,
+            new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, DateTime.UtcNow.Day, 12, 0, 0, DateTimeKind.Utc));
+        venda.AdicionarItem(produto.Id, 2, 100m, 60m); // lucro 80
+        db.Vendas.Add(venda);
+
+        // Compra PAGA (custo de mercadoria) — não reduz o líquido.
+        db.Despesas.Add(new Despesa("Compra paga", compra.Id, 600m, hoje,
+            dataPagamento: hoje, produtoId: produto.Id));
+        // Compra EM ABERTO — nem no KPI de pagas, nem no líquido.
+        db.Despesas.Add(new Despesa("Compra a prazo", compra.Id, 400m, hoje.AddDays(10), produtoId: produto.Id));
+        // Conta operacional PAGA — reduz o líquido.
+        db.Despesas.Add(new Despesa("Luz", luz.Id, 30m, hoje, dataPagamento: hoje));
+        await db.SaveChangesAsync();
+
+        var resultado = await new ObterDashboardQueryHandler(db, tenant, TimeProvider.System, new AssinaturaContextFakePlano())
+            .Handle(new ObterDashboardQuery(PeriodoDashboard.Hoje), default);
+
+        // KPI de despesas pagas: compra paga (600) + luz (30). A compra em aberto fica de fora.
+        Assert.Equal(630m, resultado.DespesasPagasNoPeriodo);
+        // Só a luz reduz o líquido; a compra paga não.
+        Assert.Equal(30m, resultado.DespesasDeduzidasNoLucro);
+        Assert.Equal(80m - 30m, resultado.LucroLiquido);
+    }
 }
